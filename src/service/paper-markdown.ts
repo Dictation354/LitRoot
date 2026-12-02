@@ -1,16 +1,19 @@
 import { basename, dirname, extname, resolve } from 'node:path'
 import YAML from 'yaml'
 import type { ContentKind, PaperMetadata } from '../shared/contracts.js'
+import { inlineSvgId, markdownImageReferences, rewriteMarkdownImages } from './markdown-images.js'
 import { canonicalHttpUrl, normalizeDoi, sha256 } from './identity.js'
 
 type UnknownRecord = Record<string, unknown>
 
 // Bump when parsing changes require existing cached papers to be reindexed.
-export const PAPER_MARKDOWN_PARSE_VERSION = 2
+export const PAPER_MARKDOWN_PARSE_VERSION = 4
 
 export interface ParsedPaperMarkdown {
   frontmatter: UnknownRecord
   body: string
+  readingBody: string
+  verifiedUrl: string | null
   searchableBody: string
   metadata: PaperMetadata
   source: string
@@ -73,8 +76,13 @@ function inferYear(metadata: UnknownRecord): number | null {
 }
 
 function abstractFromBody(body: string): string {
-  const match = /^#{1,6}\s+abstract\s*$([\s\S]*?)(?=^#{1,6}\s+|\s*$)/imu.exec(body)
-  return match?.[1]?.trim() ?? ''
+  const marker = /^ {0,3}(?:(#{1,6})[ \t]+abstract\.?[ \t]*(?:[ \t]+#+[ \t]*)?\r?$|\*\*abstract\.\*\*[ \t]+)/imu.exec(body)
+  if (!marker) return ''
+  const content = body.slice(marker.index + marker[0].length)
+  const boundary = marker[1]
+    ? new RegExp(`^ {0,3}#{1,${marker[1].length}}[ \t]+`, 'mu')
+    : /\r?\n[ \t]*\r?\n|^#{1,6}[ \t]+/mu
+  return content.split(boundary, 1)[0]?.trim() ?? ''
 }
 
 function stripForSearch(markdown: string): string {
@@ -89,22 +97,9 @@ function stripForSearch(markdown: string): string {
     .trim()
 }
 
-function imageSources(body: string): string[] {
-  const sources: string[] = []
-  for (const match of body.matchAll(/!\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+["'][^"']*["'])?\s*\)/g)) {
-    const source = (match[1] ?? match[2] ?? '').trim()
-    if (source) sources.push(source)
-  }
-  for (const match of body.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)) {
-    const source = (match[1] ?? '').trim()
-    if (source) sources.push(source)
-  }
-  return [...new Set(sources)]
-}
-
 function trustedFrontmatter(metadata: UnknownRecord): boolean {
   return (
-    Object.hasOwn(metadata, 'doi') &&
+    (Object.hasOwn(metadata, 'doi') || typeof metadata.has_abstract === 'boolean') &&
     typeof metadata.source === 'string' &&
     metadata.source.trim() !== '' &&
     typeof metadata.has_fulltext === 'boolean' &&
@@ -138,7 +133,15 @@ export function parsePaperMarkdown(raw: string, fallbackName = 'Untitled paper')
     frontmatter.publisher_url,
     frontmatter.source_url
   ].map(canonicalHttpUrl).find((value): value is string => value !== null) ?? ''
-  const sources = imageSources(body)
+  const images = markdownImageReferences(body)
+  const sources = [...new Set(images.map((image) => image.source))]
+  const inline = new Map<string, string>()
+  for (const source of sources) {
+    const id = inlineSvgId(source)
+    if (id) inline.set(source, id)
+  }
+  const verifiedUrl = frontmatter.canonical_landing_verified === true && frontmatter.canonical_landing_unique === true
+    ? canonicalHttpUrl(frontmatter.canonical_landing_url) : null
   const contentKind = String(frontmatter.content_kind) as ContentKind
 
   return {
@@ -146,6 +149,8 @@ export function parsePaperMarkdown(raw: string, fallbackName = 'Untitled paper')
     paper: {
       frontmatter,
       body,
+      readingBody: rewriteMarkdownImages(body, inline, images),
+      verifiedUrl,
       searchableBody: stripForSearch(body),
       metadata: {
         title: scalar(frontmatter.title) || headingTitle || fallbackName,
@@ -160,18 +165,31 @@ export function parsePaperMarkdown(raw: string, fallbackName = 'Untitled paper')
       source: scalar(frontmatter.source),
       contentKind,
       hasFulltext: frontmatter.has_fulltext === true && contentKind === 'fulltext',
-      assetSources: sources.filter((source) => !/^(?:https?:|data:|blob:)/i.test(source)),
+      assetSources: sources.filter((source) => inline.has(source) || !/^(?:https?:|data:|blob:)/i.test(source)),
       remoteAssetSources: sources.filter((source) => /^https?:/i.test(source)),
       revision: sha256(raw)
     }
   }
 }
 
-export function candidateAssetPath(markdownPath: string, source: string): string | null {
+export function applyStructuredMetadata(parsed: ParsedPaperMarkdown, metadata: Record<string, unknown>): void {
+  for (const field of ['title', 'journal', 'abstract'] as const) {
+    const value = scalar(metadata[field])
+    if (value) parsed.metadata[field] = value
+  }
+  for (const field of ['authors', 'keywords'] as const) {
+    if (Array.isArray(metadata[field]) && metadata[field].every((item) => typeof item === 'string')) {
+      parsed.metadata[field] = strings(metadata[field])
+    }
+  }
+  parsed.metadata.year = inferYear(metadata) ?? parsed.metadata.year
+}
+
+export function candidateAssetPath(markdownPath: string, source: string, allowParent = false): string | null {
   if (!source || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(source)) return null
   try {
     const decoded = decodeURIComponent(source.split(/[?#]/, 1)[0] ?? '')
-    if (!decoded || decoded.split(/[\\/]/).includes('..') || /^[\\/]/.test(decoded) || decoded.includes('\0')) {
+    if (!decoded || (!allowParent && decoded.split(/[\\/]/).includes('..')) || /^(?:[a-z]:|[\\/])/i.test(decoded) || decoded.includes('\0')) {
       return null
     }
     return resolve(dirname(markdownPath), decoded)

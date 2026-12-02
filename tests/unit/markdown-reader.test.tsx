@@ -19,6 +19,36 @@ vi.mock('react-markdown', async (original) => {
 })
 
 describe('safe Markdown reader', () => {
+  it('jumps to the sanitized citation anchor inside the current paper', async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const other = document.createElement('div')
+    const container = document.createElement('div')
+    other.id = 'user-content-cite-1'
+    const outside = vi.fn()
+    other.scrollIntoView = outside
+    document.body.append(other, container)
+    const root = createRoot(container)
+    try {
+      await act(async () => root.render(createElement(MarkdownReader, {
+        projectId: 'project', paperId: 'paper', title: 'Paper',
+        markdown: '[citation](#cite-1)\n\n<a id="cite-1"></a> Reference.'
+      })))
+      const inside = vi.fn()
+      const anchor = container.querySelector<HTMLElement>('#user-content-cite-1')!
+      anchor.scrollIntoView = inside
+      await act(async () => container.querySelector('a[href="#cite-1"]')!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true })
+      ))
+      expect(inside).toHaveBeenCalledWith({ behavior: 'smooth' })
+      expect(outside).not.toHaveBeenCalled()
+    } finally {
+      await act(async () => root.unmount())
+      other.remove()
+      container.remove()
+      globalThis.IS_REACT_ACT_ENVIRONMENT = false
+    }
+  })
+
   it('adjusts and remembers font size, searches text, highlights selections and copies images', async () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
     const highlights = new Map<string, unknown>()
@@ -234,7 +264,8 @@ $\localmacro$`)
     expect(article.querySelectorAll('.mathjax-error')).toHaveLength(1)
     expect(article.querySelector('.mathjax-error')?.textContent).toBe(String.raw`\unknownFormula`)
     expect(article.querySelector('.mathjax-error')?.getAttribute('title')).toContain('Undefined control sequence')
-    expect(article.querySelectorAll('svg')).toHaveLength(3)
+    // Toolbar icons are SVG too; only count formulas rendered in the article body.
+    expect(article.querySelectorAll('.markdown-reader svg')).toHaveLength(3)
     expect(article.textContent).toContain('Before')
     expect(article.textContent).toContain('after')
     expect(render(String.raw`$\localmacro$`)).toContain('mathjax-error')

@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { access } from 'node:fs/promises'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { app } from 'electron'
 import type { DependencyReport, RuntimeOption, RuntimeTarget, ServiceEvent } from '../shared/contracts.js'
-import { runtimeTargetKey } from '../shared/contracts.js'
+import { dependencyReportSchema, runtimeTargetKey } from '../shared/contracts.js'
 import { dependencyRepair } from '../shared/dependency-repair.js'
-import { paperFetchEnvironment, type PaperFetchCommand } from '../service/paper-fetch-command.js'
+import { paperFetchCommandFromEnvironment, paperFetchEnvironment, type PaperFetchCommand } from '../service/paper-fetch-command.js'
+import { diagnoseEnvironment } from '../service/diagnostics.js'
 import { LitRootServiceClient } from './service-client.js'
 import {
   cleanWslOutput,
@@ -58,13 +59,6 @@ function localRuntimeLabel(): string {
   return 'Linux 本机'
 }
 
-function localFallbackCommand(): PaperFetchCommand {
-  return {
-    executable: process.platform === 'win32' ? 'paper-fetch-not-configured.exe' : 'paper-fetch',
-    prefixArgs: []
-  }
-}
-
 export async function windowsPaperFetchCommand(path: string): Promise<PaperFetchCommand> {
   const absolute = resolve(path)
   if (/\.exe$/i.test(absolute)) {
@@ -104,21 +98,7 @@ async function resolveLocalPaperFetch(): Promise<PaperFetchCommand> {
     if (!candidate) throw new Error('找不到受支持的 paper-fetch Windows 入口。')
     return windowsPaperFetchCommand(candidate)
   }
-  if (configured) {
-    if (!isAbsolute(configured)) throw new Error('PAPER_FETCH_BIN 必须是绝对路径。')
-    await access(configured)
-    return { executable: configured, prefixArgs: [] }
-  }
-  const shell = process.env.SHELL && isAbsolute(process.env.SHELL)
-    ? process.env.SHELL
-    : process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash'
-  const located = await command(shell, ['-lic', 'command -v -- "$1"', 'litroot', 'paper-fetch'])
-  const executable = lastOutputLine(located.stdout)
-  if (located.code !== 0 || !executable || !isAbsolute(executable)) {
-    throw new Error(cleanWslOutput(located.stderr) || '登录 shell 中找不到 paper-fetch。')
-  }
-  await access(executable)
-  return { executable, prefixArgs: [] }
+  return paperFetchCommandFromEnvironment()
 }
 
 export class ServiceRuntimeManager {
@@ -152,53 +132,33 @@ export class ServiceRuntimeManager {
   async diagnose(target: RuntimeTarget): Promise<DependencyReport> {
     await this.assertTarget(target)
     if (target.kind === 'local') {
-      const nodeVersion = process.version
-      const nodeOk = supportedNode(nodeVersion)
-      let paperFetch: CommandResult
+      const label = localRuntimeLabel()
       try {
-        const descriptor = await resolveLocalPaperFetch()
-        paperFetch = await command(descriptor.executable, [...descriptor.prefixArgs, '--version'])
+        return await diagnoseEnvironment(label, await resolveLocalPaperFetch())
       } catch (error) {
-        paperFetch = { code: -1, stdout: '', stderr: error instanceof Error ? error.message : String(error) }
+        const report = await diagnoseEnvironment(label, { executable: 'paper-fetch-not-configured.exe', prefixArgs: [] })
+        report.checks.find((check) => check.name === 'paper-fetch')!.reason = error instanceof Error ? error.message : String(error)
+        return report
       }
-      const checks: DependencyReport['checks'] = [
-        {
-          name: 'node', ok: nodeOk,
-          version: nodeVersion, required: 'LitRoot 内置 Node.js 24.15+（24.x）或 26.x',
-          repairCommand: '', reason: nodeOk ? null : '当前 LitRoot 内置 Node.js 版本不受支持。'
-        },
-        {
-          name: 'paper-fetch', ok: paperFetch.code === 0,
-          version: paperFetch.code === 0 ? lastOutputLine(paperFetch.stdout) : null,
-          required: '可执行的官方 paper-fetch', repairCommand: dependencyRepair.paperFetch,
-          reason: paperFetch.code === 0 ? null : cleanWslOutput(paperFetch.stderr) || 'paper-fetch 不可执行。'
-        }
-      ]
-      return { runtimeLabel: localRuntimeLabel(), ready: checks.every((check) => check.ok), checks }
     }
 
+    const runtimeLabel = `WSL · ${target.distribution}`
     const run = (args: string[]): Promise<CommandResult> =>
       command('wsl.exe', wslLoginShellArgs(target.distribution, args))
-    const [node, paperFetch] = await Promise.all([
-      run(['node', '--version']).catch((error) => ({ code: -1, stdout: '', stderr: String(error) })),
-      run(['paper-fetch', '--version']).catch((error) => ({ code: -1, stdout: '', stderr: String(error) }))
-    ])
+    const node = await run(['node', '--version']).catch((error) => ({ code: -1, stdout: '', stderr: String(error) }))
     const nodeVersion = nodeVersionFromOutput(node.stdout)
-    const nodeOk = node.code === 0 && supportedNode(nodeVersion)
-    const checks: DependencyReport['checks'] = [
-      {
-        name: 'node', ok: nodeOk, version: nodeVersion, required: '24.15+（24.x）或 26.x',
-        repairCommand: dependencyRepair.node,
-        reason: nodeOk ? null : cleanWslOutput(node.stderr) || '需要 Node.js 24.15+（24.x）或 26.x。'
-      },
-      {
-        name: 'paper-fetch', ok: paperFetch.code === 0,
-        version: paperFetch.code === 0 ? lastOutputLine(paperFetch.stdout) : null,
-        required: '可执行的官方 paper-fetch', repairCommand: dependencyRepair.paperFetch,
-        reason: paperFetch.code === 0 ? null : cleanWslOutput(paperFetch.stderr) || 'paper-fetch 不可执行。'
-      }
-    ]
-    return { runtimeLabel: `WSL · ${target.distribution}`, ready: checks.every((check) => check.ok), checks }
+    if (node.code === 0 && supportedNode(nodeVersion)) {
+      const result = await run(['/usr/bin/env', `LITROOT_RUNTIME_LABEL=${runtimeLabel}`, 'node', await this.servicePath(target), '--diagnose'])
+      if (result.code !== 0) throw new Error(cleanWslOutput(result.stderr) || '无法诊断 WSL 依赖。')
+      return dependencyReportSchema.parse(JSON.parse(lastOutputLine(result.stdout) ?? '{}'))
+    }
+    return {
+      runtimeLabel, ready: false, checks: [{
+        name: 'node', ok: false, version: nodeVersion,
+        required: '24.15+（24.x）或 26.x', repairCommand: dependencyRepair.node,
+        reason: cleanWslOutput(node.stderr) || '需要 Node.js 24.15+（24.x）或 26.x。'
+      }]
+    }
   }
 
   client(target: RuntimeTarget): Promise<LitRootServiceClient> {
@@ -235,17 +195,21 @@ export class ServiceRuntimeManager {
       ])
       env = process.env
     } else {
-      const paperFetch = await resolveLocalPaperFetch().catch(localFallbackCommand)
+      const paperFetch = process.platform === 'win32'
+        ? await resolveLocalPaperFetch().catch(() => ({ executable: 'paper-fetch-not-configured.exe', prefixArgs: [] }))
+        : null
       executable = process.execPath
       args = [servicePath]
       env = {
-        ...paperFetchEnvironment(paperFetch),
+        ...(paperFetch ? paperFetchEnvironment(paperFetch) : process.env),
         ELECTRON_RUN_AS_NODE: '1',
         LITROOT_SESSION_TOKEN: token,
         LITROOT_RUNTIME_LABEL: localRuntimeLabel(),
         LITROOT_REGISTRY_PATH: join(app.getPath('userData'), 'local-service-projects.json'),
-        PAPER_FETCH_BIN: paperFetch.executable,
-        PAPER_FETCH_PREFIX_ARGS: JSON.stringify(paperFetch.prefixArgs)
+        ...(paperFetch ? {
+          PAPER_FETCH_BIN: paperFetch.executable,
+          PAPER_FETCH_PREFIX_ARGS: JSON.stringify(paperFetch.prefixArgs)
+        } : {})
       }
     }
     const child = spawn(executable, args, {

@@ -1,3 +1,4 @@
+import { inlineSvgId } from './markdown-images.js'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -37,6 +38,8 @@ export interface PaperReference {
   filePath: string
   title: string
   doi: string
+  fetchedDoi: string
+  verifiedUrl: string | null
   url: string
   assetPaths: string[]
 }
@@ -159,6 +162,8 @@ function paperReference(row: Row): PaperReference {
     filePath: asString(row.file_path),
     title: asString(row.title),
     doi: asString(row.doi),
+    fetchedDoi: asString(row.fetched_doi),
+    verifiedUrl: asString(row.verified_url) || null,
     url: asString(row.url),
     assetPaths: json<string[]>(row.asset_sources_json, [])
   }
@@ -171,7 +176,9 @@ const PAPER_LIST_COLUMNS = `
 `
 
 const PAPER_REFERENCE_COLUMNS = `
-  id, relative_path, file_path, title, doi, url, asset_sources_json
+  id, relative_path, file_path, title, doi, url, asset_sources_json,
+  json_extract(fetched_metadata_json, '$.doi') AS fetched_doi,
+  json_extract(fetched_metadata_json, '$.verifiedUrl') AS verified_url
 `
 
 const SORT_EXPRESSIONS: Record<PaperSortField, string> = {
@@ -289,9 +296,9 @@ export class ProjectDatabase {
         input.filePath,
         input.fingerprint,
         input.rawMarkdown,
-        input.parsed.body,
+        input.parsed.readingBody ?? input.parsed.body,
         input.parsed.searchableBody,
-        JSON.stringify(input.parsed.metadata),
+        JSON.stringify({ ...input.parsed.metadata, verifiedUrl: input.parsed.verifiedUrl }),
         JSON.stringify(input.overrides),
         effective.title,
         JSON.stringify(effective.authors),
@@ -405,7 +412,7 @@ export class ProjectDatabase {
       overrides: json<MetadataOverrides>(row.overrides_json, {}),
       markdown: asString(row.body_markdown),
       markdownRevision: sha256(asString(row.raw_markdown)),
-      assetPaths: json<string[]>(row.asset_sources_json, [])
+      assetPaths: json<string[]>(row.asset_sources_json, []).map((source) => inlineSvgId(source) ?? source)
     }
   }
 
@@ -448,6 +455,30 @@ export class ProjectDatabase {
       FROM papers WHERE doi = ? AND (? IS NULL OR id <> ?) LIMIT 1
     `).get(doi, excludingPaperId ?? null, excludingPaperId ?? null) as Row | undefined
     return row ? paperReference(row) : null
+  }
+
+  findBySourceIdentity(doi: string | null, verifiedUrl: string | null, excludingPaperId?: string): PaperReference | null {
+    if (!doi && !verifiedUrl) return null
+    const row = this.database.prepare(`
+      SELECT ${PAPER_REFERENCE_COLUMNS} FROM papers
+      WHERE (? IS NULL OR id <> ?) AND (
+        (? IS NOT NULL AND json_extract(fetched_metadata_json, '$.doi') = ?) OR
+        (? IS NOT NULL AND json_extract(fetched_metadata_json, '$.verifiedUrl') = ?
+          AND (? IS NULL OR coalesce(json_extract(fetched_metadata_json, '$.doi'), '') = ''))
+      )
+      ORDER BY (json_extract(fetched_metadata_json, '$.doi') = ?) DESC LIMIT 1
+    `).get(excludingPaperId ?? null, excludingPaperId ?? null, doi, doi, verifiedUrl, verifiedUrl, doi, doi) as Row | undefined
+    return row ? paperReference(row) : null
+  }
+
+  indexedRevision(relativePath: string): string | null {
+    const row = this.database.prepare('SELECT raw_markdown FROM papers WHERE relative_path = ?').get(relativePath) as Row | undefined
+    return row ? sha256(asString(row.raw_markdown)) : null
+  }
+
+  issueAtPath(relativePath: string): string | null {
+    const row = this.database.prepare('SELECT message FROM issues WHERE relative_path = ?').get(relativePath) as Row | undefined
+    return row ? asString(row.message) : null
   }
 
   years(): number[] {

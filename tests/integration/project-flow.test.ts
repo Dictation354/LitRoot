@@ -106,8 +106,10 @@ describe('project lifecycle', () => {
     const { projectPath, layout, project, events } = await fixture()
     const firstRaw = paperMarkdown({ title: 'First version', doi: identity === 'doi' ? '10.4242/duplicate' : '' })
     const secondRaw = paperMarkdown({ title: 'Second version', doi: identity === 'doi' ? '10.4242/duplicate' : '' })
-    await writePaper(projectPath, 'a.md', firstRaw)
-    await writePaper(projectPath, 'b.md', secondRaw)
+    const markVerified = (raw: string): string => identity === 'url' ? raw.replace('---\n',
+      '---\ncanonical_landing_url: https://example.test/paper\ncanonical_landing_verified: true\ncanonical_landing_unique: true\n') : raw
+    await writePaper(projectPath, 'a.md', markVerified(firstRaw))
+    await writePaper(projectPath, 'b.md', markVerified(secondRaw))
     let database: DatabaseSync | undefined
     try {
       await project.start()
@@ -136,8 +138,8 @@ describe('project lifecycle', () => {
         expect(database.prepare('SELECT * FROM issues').all()).toEqual(issuesBefore)
         expect((await stat(sidecar)).mtimeMs).toBe(sidecarStat.mtimeMs)
         expect(await readFile(sidecar, 'utf8')).toBe(sidecarBefore)
-        expect(await readFile(join(layout.papers, 'a.md'), 'utf8')).toBe(firstRaw)
-        expect(await readFile(join(layout.papers, 'b.md'), 'utf8')).toBe(secondRaw)
+        expect(await readFile(join(layout.papers, 'a.md'), 'utf8')).toBe(markVerified(firstRaw))
+        expect(await readFile(join(layout.papers, 'b.md'), 'utf8')).toBe(markVerified(secondRaw))
       } finally {
         unsubscribe()
       }

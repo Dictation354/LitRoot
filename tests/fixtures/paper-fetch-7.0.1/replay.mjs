@@ -26,6 +26,7 @@ if (args[0] === '--version') {
     const record = structuredClone(captures[query])
     record.index = position + 1
     record.run_id = runId
+    record.request.query = query
     for (const artifact of record.output_artifacts) {
       artifact.path = join(output, `${query}.md`)
       await writeFile(artifact.path, await readFile(new URL(`./${query}.md`, import.meta.url)))

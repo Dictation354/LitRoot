@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream'
 import type {
   CreateFetchRunRequest,
   FetchRun,
@@ -51,7 +52,7 @@ export class LitRootServiceClient {
   private async request<T>(
     path: string,
     schema: z.ZodType<T>,
-    init: RequestInit = {}
+    init: RequestInit & { duplex?: 'half' } = {}
   ): Promise<T> {
     const response = await fetch(`${this.baseUrl}/api/v1${path}`, {
       ...init,
@@ -165,8 +166,18 @@ export class LitRootServiceClient {
   }
 
   createFetch(request: CreateFetchRunRequest): Promise<FetchRun> {
+    const { concurrency, refreshPaperId, refreshPaperIds, inputs } = request
+    function* lines(): Generator<Buffer> {
+      yield Buffer.from(`${JSON.stringify({ concurrency, refreshPaperId, refreshBatch: Boolean(refreshPaperIds) })}\n`)
+      for (const [index, input] of inputs.entries()) {
+        yield Buffer.from(`${JSON.stringify({ input, refreshPaperId: refreshPaperIds?.[index] })}\n`)
+      }
+    }
     return this.request(`/projects/${encodeURIComponent(request.projectId)}/fetch`, fetchRunSchema, {
-      method: 'POST', body: JSON.stringify(request)
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-ndjson' },
+      body: Readable.toWeb(Readable.from(lines())) as ReadableStream<Uint8Array>,
+      duplex: 'half'
     })
   }
 

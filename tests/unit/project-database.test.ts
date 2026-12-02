@@ -160,6 +160,8 @@ describe('project FTS index', () => {
       filePath: '/project/papers/reference.md',
       title: 'Reference paper',
       doi: '10.4242/reference',
+      fetchedDoi: '10.4242/reference',
+      verifiedUrl: null,
       url: 'https://example.test/reference',
       assetPaths: ['assets/figure.png']
     })

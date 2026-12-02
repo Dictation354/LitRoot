@@ -1,0 +1,18 @@
+/*
+ * LitRoot renderer styles.
+ *
+ * Cascade layers keep precedence explicit regardless of selector specificity:
+ *   reset → tokens → base (element defaults) → components → utilities.
+ * Third-party styles injected at runtime (MathJax) remain unlayered and therefore win, as intended.
+ */
+@layer reset, tokens, base, components, utilities;
+
+@import "./tokens.css";
+@import "./base.css";
+@import "./components/controls.css";
+@import "./components/shell.css";
+@import "./components/library.css";
+@import "./components/reader.css";
+@import "./components/feed.css";
+@import "./components/dialogs.css";
+@import "./components/overlays.css";

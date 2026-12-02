@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { LitRootTransportBridge, ServiceEvent } from '../shared/contracts.js'
+import type { LitRootTransportBridge, ServiceEvent, ThemeState } from '../shared/contracts.js'
 import { IPC } from '../shared/contracts.js'
 import { paperAssetUrl } from './asset-url.js'
 
@@ -26,8 +26,8 @@ const bridge: LitRootTransportBridge = {
     reveal: (projectId, paperId) => ipcRenderer.invoke(IPC.papersReveal, projectId, paperId),
     export: (projectId, paperIds, includeImages) =>
       ipcRenderer.invoke(IPC.papersExport, projectId, paperIds, includeImages),
-    copyImage: (projectId, paperId, source) =>
-      ipcRenderer.invoke(IPC.papersCopyImage, projectId, paperId, source),
+    copyImage: (projectId, paperId, source, png) =>
+      ipcRenderer.invoke(IPC.papersCopyImage, projectId, paperId, source, png),
     openImage: (projectId, paperId, source) =>
       ipcRenderer.invoke(IPC.papersOpenImage, projectId, paperId, source),
     assetUrl: paperAssetUrl
@@ -59,6 +59,15 @@ const bridge: LitRootTransportBridge = {
       const receive = (_event: IpcRendererEvent, value: ServiceEvent): void => listener(value)
       ipcRenderer.on(IPC.eventsPush, receive)
       return () => ipcRenderer.removeListener(IPC.eventsPush, receive)
+    }
+  },
+  appearance: {
+    get: () => ipcRenderer.invoke(IPC.appearanceGet),
+    set: (preference) => ipcRenderer.invoke(IPC.appearanceSet, preference),
+    subscribe: (listener) => {
+      const receive = (_event: IpcRendererEvent, value: ThemeState): void => listener(value)
+      ipcRenderer.on(IPC.appearancePush, receive)
+      return () => ipcRenderer.removeListener(IPC.appearancePush, receive)
     }
   }
 }

@@ -4,10 +4,21 @@ import { createFetchRunRequestSchema, fetchRunSchema } from '../../src/shared/co
 import { itemFor } from '../../src/service/fetch-record.js'
 
 describe('batch input', () => {
-  it('preserves order and duplicate entries while normalizing whitespace', () => {
-    expect(parseBatchInput(' first  title \n\n10.1/test\n first  title ').inputs).toEqual([
-      'first title', '10.1/test', 'first title'
+  it('preserves order and duplicate entries while filtering blank lines and comments', () => {
+    expect(parseBatchInput(' first  title \n\n  # ignored\n10.1/test\n first  title ').inputs).toEqual([
+      'first  title', '10.1/test', 'first  title'
     ])
+  })
+
+  it('filters before assigning refresh targets and accepts long citation lines', () => {
+    const reference = 'long reference '.repeat(350).trim()
+    const request = createFetchRunRequestSchema.parse({
+      projectId: 'project_test',
+      inputs: [' # comment', reference, '', ' last'],
+      refreshPaperIds: ['ignore', 'first', 'ignore', 'last']
+    })
+    expect(request.inputs).toEqual([reference, 'last'])
+    expect(request.refreshPaperIds).toEqual(['first', 'last'])
   })
 
   it.each([51, 500])('accepts %i items for input, refresh requests and saved runs', (count) => {

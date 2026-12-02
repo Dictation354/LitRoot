@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { shell, type IpcMainInvokeEvent } from 'electron'
-import { existsSync, rmSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { createWriteStream, existsSync, rmSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { Writable } from 'node:stream'
 import { dirname, extname } from 'node:path'
 import { IPC } from '../../src/shared/contracts.js'
 import { ServiceClientError } from '../../src/main/service-client.js'
@@ -26,14 +27,9 @@ vi.mock('electron', () => ({
   shell: { openExternal: vi.fn(), showItemInFolder: vi.fn(), openPath: vi.fn(async () => '') }
 }))
 
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const original = await importOriginal<typeof import('node:fs/promises')>()
-  return { ...original, writeFile: vi.fn(original.writeFile) }
-})
-
 vi.mock('node:fs', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:fs')>()
-  return { ...original, rmSync: vi.fn(original.rmSync) }
+  return { ...original, rmSync: vi.fn(original.rmSync), createWriteStream: vi.fn(original.createWriteStream) }
 })
 
 import { registerIpc, unregisterIpc } from '../../src/main/ipc/register-ipc.js'
@@ -152,7 +148,7 @@ describe('opening paper images', () => {
   ])('rejects unavailable or unsupported assets (%s, %s)', async (status, contentType) => {
     registerAsset(new Response(bytes, { status, headers: { 'content-type': contentType } }))
     await expect(openImage()).resolves.toMatchObject({ ok: false })
-    expect(writeFile).not.toHaveBeenCalled()
+    expect(createWriteStream).not.toHaveBeenCalled()
     expect(shell.openPath).not.toHaveBeenCalled()
   })
 
@@ -167,9 +163,11 @@ describe('opening paper images', () => {
 
   it('cleans up when writing the temporary file fails', async () => {
     registerAsset(new Response(bytes, { headers: { 'content-type': 'image/png' } }))
-    vi.mocked(writeFile).mockRejectedValueOnce(new Error('Disk full'))
+    vi.mocked(createWriteStream).mockReturnValueOnce(new Writable({
+      write(_chunk, _encoding, callback) { callback(new Error('Disk full')) }
+    }) as ReturnType<typeof createWriteStream>)
     await expect(openImage()).resolves.toMatchObject({ ok: false, error: { message: 'Disk full' } })
-    const path = String(vi.mocked(writeFile).mock.calls[0]![0])
+    const path = String(vi.mocked(createWriteStream).mock.calls[0]![0])
     expect(existsSync(dirname(path))).toBe(false)
     expect(shell.openPath).not.toHaveBeenCalled()
   })

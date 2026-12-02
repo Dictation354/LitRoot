@@ -1,6 +1,6 @@
-import { constants } from 'node:fs'
+import { constants, createReadStream } from 'node:fs'
 import { link, mkdir, open, realpath, rename, stat, unlink } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
 export function isPathInside(rootPath: string, candidatePath: string): boolean {
@@ -29,10 +29,10 @@ export async function canonicalFileInside(
   }
 }
 
-export async function atomicWriteFile(path: string, content: string | Uint8Array, overwrite = true): Promise<void> {
+export async function atomicWriteFile(path: string, content: string | Uint8Array | AsyncIterable<Uint8Array>, overwrite = true): Promise<void> {
   const directory = dirname(path)
   await mkdir(directory, { recursive: true })
-  const temporaryPath = resolve(directory, `.${basename(path)}.${randomUUID()}.tmp`)
+  const temporaryPath = resolve(directory, `.litroot-${randomUUID()}.tmp`)
   try {
     const file = await open(temporaryPath, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600)
     try {
@@ -62,6 +62,10 @@ export async function atomicWriteFile(path: string, content: string | Uint8Array
   } catch {
     // Some filesystems do not permit fsync on a directory; the file rename is still atomic.
   }
+}
+
+export async function atomicCopyFile(source: string, target: string, overwrite = true): Promise<void> {
+  await atomicWriteFile(target, createReadStream(source), overwrite)
 }
 
 export function portableRelativePath(value: string): string {

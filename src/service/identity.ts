@@ -1,22 +1,41 @@
 import { createHash } from 'node:crypto'
 
+const siciDoi = /10\.\d{4,9}\/[^\s"'<>]+<[^>\s"']+>\d+\.\d+\.co;[^\s"'<>]+/iu
+const coreDoi = /10\.\d{4,9}\/[^\s"'<>]+/iu
+
+function doiCharacters(value: string): string {
+  return value.normalize('NFKC').toLowerCase().replace(/[‐‑‒–—−﹣－]/gu, '-')
+}
+
+function unquote(value: string): string {
+  return value.replace(/(?:%[a-f\d]{2})+/gi, (escapes) => Buffer.from(escapes.replaceAll('%', ''), 'hex').toString('utf8'))
+}
+
 export function normalizeDoi(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  let doi = value.trim().toLowerCase()
-  doi = doi
-    .replace(/^doi\s*:\s*/i, '')
-    .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')
-    .replace(/^urn:doi:/i, '')
-    .split(/[?#]/, 1)[0] ?? ''
-  doi = doi.replace(/[\s.,;:)}\]]+$/g, '').trim()
-  return /^10\.\d{4,9}\/\S+$/i.test(doi) ? doi : null
+  let doi = doiCharacters(value).trim()
+  if (/^https?:\/\/(?:dx\.)?doi\.org\//i.test(doi)) {
+    doi = doi.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').split(/[?#]/, 1)[0]!
+  }
+  doi = doiCharacters(unquote(doi.replace(/^(?:doi\s*:\s*|urn:doi:)/i, ''))).replace(/\s+/gu, '').replace(/[).,;]+$/u, '')
+  if (siciDoi.exec(doi)?.[0] === doi) return doi
+  return coreDoi.exec(doi)?.[0] === doi ? doi : null
 }
 
 export function doiFromInput(value: unknown): string | null {
-  const direct = normalizeDoi(value)
-  if (direct || typeof value !== 'string') return direct
-  const embedded = value.match(/10\.\d{4,9}\/[^\s"'<>]+/i)?.[0]
-  return embedded ? normalizeDoi(embedded) : null
+  if (typeof value !== 'string') return null
+  const searchable = unquote(value.replace(/&(?:lt|gt|amp|#(?:x[\da-f]+|\d+));/gi, (entity) => {
+    const named: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&amp;': '&' }
+    if (!entity.startsWith('&#')) return named[entity.toLowerCase()] ?? entity
+    const code = entity.slice(2, -1)
+    const numeric = code[0]?.toLowerCase() === 'x' ? Number.parseInt(code.slice(1), 16) : Number(code)
+    return numeric <= 0x10ffff ? String.fromCodePoint(numeric) : entity
+  }))
+  if (/^\s*(?:(?:https?:\/\/(?:dx\.)?doi\.org\/)|(?:urn:doi:)|(?:doi:))?10\.\d{4,9}\/\S+\s*$/iu.test(value)) {
+    return normalizeDoi(value)
+  }
+  const match = siciDoi.exec(searchable) ?? coreDoi.exec(searchable)
+  return match ? normalizeDoi(match[0]) : null
 }
 
 export function canonicalHttpUrl(value: unknown): string | null {

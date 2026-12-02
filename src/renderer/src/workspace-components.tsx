@@ -14,12 +14,15 @@ import type {
   PaperSortField,
   ProjectSummary
 } from '../../shared/contracts'
+import { useReaderPalette } from './appearance'
+import { BrandMark } from './BrandMark'
 import { ReaderErrorBoundary } from './ErrorBoundary'
 import { FormattedTitle } from './FormattedTitle'
 import { Icon } from './Icon'
 import { LibraryTable } from './LibraryTable'
 import type { LibraryPreferences } from './library-preferences'
 import { MarkdownReader } from './MarkdownReader'
+import { ThemeSwitcher } from './ThemeSwitcher'
 import {
   LIBRARY_TAB_KEY,
   MAX_INSPECTOR_WIDTH,
@@ -116,13 +119,13 @@ export function ProjectSidebar({
   return (
     <aside className="project-sidebar">
       <div className="brand">
-        <div className="brand-mark"><span /></div>
+        <BrandMark size={30} />
         <div><strong>LitRoot</strong><small>项目即文献库</small></div>
       </div>
       <nav className="project-navigation" aria-label="项目">
         <div className="sidebar-section-title">
           <span>期刊雷达</span>
-          <button type="button" className="sidebar-add" aria-label="添加期刊" onClick={onAddFeed}>+</button>
+          <button type="button" className="sidebar-add" aria-label="添加期刊" title="添加期刊" onClick={onAddFeed}><Icon name="add" size={14} /></button>
         </div>
         <div className="feed-sidebar-list">
           <button
@@ -172,7 +175,7 @@ export function ProjectSidebar({
         <div className="project-list">
           {projects.map((project) => (
             <div
-              className={`project-entry ${project.id === projectId ? 'selected' : ''}`}
+              className={`project-entry ${project.id === projectId && !feedScope ? 'selected' : ''}`}
               key={`${project.runtime?.kind ?? 'service'}-${project.runtime?.kind === 'wsl' ? project.runtime.distribution : ''}-${project.id}`}
             >
               <button
@@ -199,9 +202,12 @@ export function ProjectSidebar({
           {projects.length === 0 && <p className="sidebar-empty">连接一个项目目录以开始管理文献。</p>}
         </div>
       </nav>
-      <button type="button" className="connect-project-button" onClick={onConnectProject}>
-        <Icon name="add" />连接项目
-      </button>
+      <footer className="sidebar-footer">
+        <button type="button" className="connect-project-button" onClick={onConnectProject}>
+          <Icon name="add" />连接项目
+        </button>
+        <ThemeSwitcher />
+      </footer>
     </aside>
   )
 }
@@ -340,12 +346,13 @@ export function ReaderWorkspace({
   onResizePointerDown: PointerEventHandler<HTMLDivElement>
   onResizeKeyDown: KeyboardEventHandler<HTMLDivElement>
 }) {
+  const [palette] = useReaderPalette()
   return (
     <div
       className="reader-workspace"
       style={{ gridTemplateColumns: `minmax(${MIN_MAIN_WIDTH}px, 1fr) ${RESIZER_WIDTH}px ${inspectorWidth}px` }}
     >
-      <section className="reader-panel" ref={panelRef}>
+      <section className="reader-panel" ref={panelRef} data-reader-palette={palette}>
         {paper ? (
           <>
             <PaperTitleHeader
@@ -359,7 +366,9 @@ export function ReaderWorkspace({
             </ReaderErrorBoundary>
           </>
         ) : (
-          <div className="empty-state"><h2>{loading ? '正在载入文献…' : missing ? '文献不存在' : '载入失败'}</h2>
+          <div className="empty-state">
+            <BrandMark size={44} className={loading ? 'pulsing' : ''} />
+            <h2>{loading ? '正在载入文献…' : missing ? '文献不存在' : '载入失败'}</h2>
             {!loading && <div className="button-row"><button type="button" onClick={onRetry}>重试</button><button type="button" onClick={onBack}>返回文献库</button></div>}
             {error && <details><summary>错误详情</summary>{error}</details>}
           </div>

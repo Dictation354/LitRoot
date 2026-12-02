@@ -1,3 +1,4 @@
+import { paperFetchQueryLine, queryLineBreak } from './batch-input.js'
 import { z } from 'zod'
 
 export const PROJECT_SCHEMA_VERSION = 1 as const
@@ -313,6 +314,7 @@ export const fetchItemSchema = z.object({
   contentKind: contentKindSchema.nullable(),
   outputPath: z.string().nullable(),
   outputSha256: z.string().nullable(),
+  archivedSha256: z.string().nullable().default(null),
   existingPaperId: z.string().nullable(),
   completionOrder: z.number().int().positive().nullable()
 })
@@ -339,6 +341,8 @@ export const fetchRunSchema = z.object({
   startedAt: z.string().nullable(),
   finishedAt: z.string().nullable(),
   manifestPath: z.string(),
+  engineRunId: z.string().nullable().default(null),
+  executionGeneration: z.number().int().nonnegative().default(0),
   executionIndexes: z.array(z.number().int().positive()),
   completionCounter: z.number().int().nonnegative().default(0),
   items: z.array(fetchItemSchema)
@@ -347,7 +351,7 @@ export type FetchRun = z.infer<typeof fetchRunSchema>
 
 export const createFetchRunRequestSchema = z.object({
   projectId: z.string(),
-  inputs: z.array(z.string().trim().min(1).max(4_000)).min(1),
+  inputs: z.array(z.string().refine((line) => !queryLineBreak.test(line) && !line.includes('\0'))).min(1),
   concurrency: z.number().int().min(1).max(8).default(4),
   refreshPaperId: z.string().optional(),
   refreshPaperIds: z.array(z.string()).min(1).optional()
@@ -366,12 +370,22 @@ export const createFetchRunRequestSchema = z.object({
       path: ['refreshPaperIds']
     })
   }
-  if (request.refreshPaperIds && new Set(request.refreshPaperIds).size !== request.refreshPaperIds.length) {
+  const included = request.inputs.flatMap((line, index) => paperFetchQueryLine(line) ? [index] : [])
+  if (!included.length) context.addIssue({ code: 'custom', message: '请输入至少一条论文标识或引用。', path: ['inputs'] })
+  const targets = request.refreshPaperIds && included.map((index) => request.refreshPaperIds?.[index])
+  if (targets && new Set(targets).size !== targets.length) {
     context.addIssue({
       code: 'custom',
       message: '批量刷新目标不能重复。',
       path: ['refreshPaperIds']
     })
+  }
+}).transform((request) => {
+  const lines = request.inputs.map(paperFetchQueryLine)
+  return {
+    ...request,
+    inputs: lines.filter((line) => line !== null),
+    refreshPaperIds: request.refreshPaperIds?.filter((_, index) => lines[index] !== null)
   }
 })
 export type CreateFetchRunRequest = z.input<typeof createFetchRunRequestSchema>
@@ -509,6 +523,14 @@ export const apiErrorSchema = z.object({
   })
 })
 
+export const themePreferenceSchema = z.enum(['system', 'light', 'dark'])
+export type ThemePreference = z.infer<typeof themePreferenceSchema>
+export type ResolvedTheme = 'light' | 'dark'
+export interface ThemeState {
+  preference: ThemePreference
+  resolved: ResolvedTheme
+}
+
 export interface BridgeErrorPayload {
   code: string
   message: string
@@ -541,7 +563,7 @@ export interface LitRootBridge {
     openWindow(projectId: string, paperId: string): Promise<void>
     reveal(projectId: string, paperId: string): Promise<void>
     export(projectId: string, paperIds: string[], includeImages: boolean): Promise<PaperExportResult | null>
-    copyImage(projectId: string, paperId: string, source: string): Promise<void>
+    copyImage(projectId: string, paperId: string, source: string, png?: Uint8Array): Promise<void>
     openImage(projectId: string, paperId: string, source: string): Promise<void>
     assetUrl(projectId: string, paperId: string, source: string): string
   }
@@ -570,6 +592,11 @@ export interface LitRootBridge {
   events: {
     subscribe(listener: (event: ServiceEvent) => void): () => void
   }
+  appearance: {
+    get(): Promise<ThemeState>
+    set(preference: ThemePreference): Promise<ThemeState>
+    subscribe(listener: (state: ThemeState) => void): () => void
+  }
 }
 
 type TransportMethod<T> = T extends (...args: infer Args) => Promise<infer Result>
@@ -588,6 +615,8 @@ export interface LitRootTransportBridge {
   fetch: TransportSection<LitRootBridge['fetch']>
   feeds: TransportSection<LitRootBridge['feeds']>
   events: TransportSection<LitRootBridge['events']>
+  /** Optional so older or partial transports (tests, embedded previews) degrade to the system theme. */
+  appearance?: TransportSection<LitRootBridge['appearance']>
 }
 
 export const IPC = {
@@ -625,5 +654,8 @@ export const IPC = {
   feedsRefresh: 'litroot:feeds:refresh',
   feedsItems: 'litroot:feeds:items',
   feedsMarkRead: 'litroot:feeds:mark-read',
-  eventsPush: 'litroot:events:push'
+  eventsPush: 'litroot:events:push',
+  appearanceGet: 'litroot:appearance:get',
+  appearanceSet: 'litroot:appearance:set',
+  appearancePush: 'litroot:appearance:push'
 } as const

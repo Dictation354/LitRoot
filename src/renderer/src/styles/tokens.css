@@ -1,0 +1,155 @@
+/*
+ * Design tokens.
+ *
+ * Colours use light-dark(), which resolves against the element's used `color-scheme`. The root
+ * follows `prefers-color-scheme`, and the main process drives that through nativeTheme.themeSource,
+ * so switching 跟随系统 / 浅色 / 深色 needs no class toggling and applies to every window at once.
+ */
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+
+    /* Surfaces, from the window backdrop up to floating layers. */
+    --bg-app: light-dark(#eef0ec, #121513);
+    --bg-sidebar: light-dark(#e7eae5, #161917);
+    --bg-tabs: light-dark(#e2e6e0, #141715);
+    --surface-1: light-dark(#f3f4f1, #191d1a);
+    --surface-2: light-dark(#ffffff, #1d211e);
+    --surface-2-alt: light-dark(#fafbf8, #202521);
+    --surface-sunken: light-dark(#f1f2ef, #181b19);
+    --surface-paper: light-dark(#fcfbf7, #1a1d1b);
+    --surface-raised: light-dark(#ffffff, #252a26);
+    --surface-hover: light-dark(rgb(40 58 46 / 5.5%), rgb(225 240 230 / 6%));
+    --surface-pressed: light-dark(rgb(40 58 46 / 10%), rgb(225 240 230 / 10%));
+    --surface-glass: light-dark(rgb(252 251 247 / 88%), rgb(26 29 27 / 86%));
+
+    /* Text. */
+    --text-1: light-dark(#232722, #e7e5dd);
+    --text-2: light-dark(#575d56, #b2b7ad);
+    --text-3: light-dark(#737972, #899088);
+    --text-on-accent: light-dark(#ffffff, #0e1712);
+
+    /* Lines. */
+    --border: light-dark(#dbdcd3, #2c322e);
+    --border-subtle: light-dark(#ebece7, #222724);
+    --border-strong: light-dark(#c3c8c0, #3d4540);
+
+    /* Brand and status. */
+    --accent: light-dark(#315f4d, #7fba99);
+    --accent-hover: light-dark(#244a3c, #9acbaf);
+    --accent-soft: light-dark(#dce9e0, rgb(127 186 153 / 16%));
+    --accent-softer: light-dark(#edf4ef, rgb(127 186 153 / 8%));
+    --accent-text: light-dark(#2b5644, #8fc6a7);
+    --danger: light-dark(#a54d38, #ea9580);
+    --danger-hover: light-dark(#8a3d2b, #f2ad9b);
+    --danger-soft: light-dark(#f7e2dc, rgb(234 149 128 / 14%));
+    --warning: light-dark(#8f621c, #ddb166);
+    --warning-soft: light-dark(#f4e9cf, rgb(221 177 102 / 14%));
+    --brand-leaf: light-dark(#dce9e0, rgb(127 186 153 / 22%));
+
+    /* Inputs and buttons. */
+    --control-bg: light-dark(#ffffff, #222724);
+    --control-hover: light-dark(#f6f7f4, #2a302c);
+    --control-border: light-dark(#d5d7ce, #353c37);
+    --control-border-hover: light-dark(#adb3aa, #4b544e);
+    --focus-ring-color: light-dark(rgb(49 95 77 / 28%), rgb(127 186 153 / 36%));
+    --focus-ring: 0 0 0 3px var(--focus-ring-color);
+
+    /* Overlays and elevation. Dark shadows add a hairline so layers stay distinguishable. */
+    --overlay: light-dark(rgb(22 28 24 / 36%), rgb(0 0 0 / 56%));
+    --shadow-sm: 0 1px 2px light-dark(rgb(30 36 31 / 7%), rgb(0 0 0 / 35%));
+    --shadow-md:
+      0 10px 28px light-dark(rgb(30 36 31 / 13%), rgb(0 0 0 / 46%)),
+      0 0 0 1px light-dark(rgb(30 36 31 / 4%), rgb(255 255 255 / 5%));
+    --shadow-lg:
+      0 26px 72px light-dark(rgb(30 36 31 / 18%), rgb(0 0 0 / 58%)),
+      0 0 0 1px light-dark(rgb(30 36 31 / 5%), rgb(255 255 255 / 6%));
+    --scrollbar-thumb: light-dark(rgb(60 70 62 / 26%), rgb(220 230 222 / 18%));
+
+    /* Content details. */
+    --code-bg: light-dark(#ecebe4, #262b27);
+    --pre-bg: light-dark(#262b27, #0f1210);
+    --pre-text: #ecebe5;
+    --mark-bg: light-dark(#f5e5a0, rgb(222 186 84 / 30%));
+    --hl-search: light-dark(#f2df8a, rgb(222 186 84 / 36%));
+    --hl-active: light-dark(#efa94f, rgb(240 160 72 / 70%));
+    --hl-user: light-dark(#f6e46f, rgb(232 206 92 / 30%));
+    --toast-bg: light-dark(#262b27, #2b312d);
+    --toast-text: #f2f1ec;
+
+    /* Reader page. Overridden wholesale by the 米黄护眼 palette. */
+    --reader-bg: var(--surface-paper);
+    --reader-text: light-dark(#2b2f2a, #d6d3c9);
+    --reader-heading: light-dark(#1e221d, #ece9e0);
+    --reader-muted: var(--text-2);
+    --reader-rule: var(--border);
+    --reader-link: var(--accent-text);
+    --reader-img-filter: none;
+    --reader-img-blend: normal;
+    --reader-img-shadow: 0 4px 18px light-dark(rgb(32 36 31 / 12%), rgb(0 0 0 / 40%));
+
+    /* Shape, type and motion. */
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-pill: 999px;
+    --font-ui: Inter, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --font-serif: Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace;
+    --ease: cubic-bezier(.2, .7, .2, 1);
+    --duration-fast: 120ms;
+    --duration: 200ms;
+  }
+
+  /* Paper figures are mostly white-backed: dim them slightly at night, full brightness on hover. */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --reader-img-filter: brightness(.86) contrast(1.06);
+    }
+  }
+
+  /*
+   * 米黄护眼: a warm paper palette that is independent of the application theme. Forcing the light
+   * scheme makes native controls and any light-dark() token inside the reader resolve to light.
+   */
+  [data-reader-palette="sepia"] {
+    color-scheme: light;
+    --surface-paper: #f5edda;
+    --surface-glass: rgb(245 237 218 / 92%);
+    --surface-raised: #fbf6e9;
+    --surface-hover: rgb(110 80 40 / 7%);
+    --surface-pressed: rgb(110 80 40 / 12%);
+    --control-bg: #fbf6e9;
+    --control-hover: #f3ead3;
+    --control-border: #dccdab;
+    --control-border-hover: #c2ae84;
+    --text-1: #3f3122;
+    --text-2: #6b5a44;
+    --text-3: #8a7860;
+    --border: #e1d3b4;
+    --border-subtle: #ebdfc4;
+    --border-strong: #cdb98f;
+    --accent: #8a5a2b;
+    --accent-hover: #6f4620;
+    --accent-soft: #eddcbc;
+    --accent-text: #7f5226;
+    --focus-ring-color: rgb(138 90 43 / 26%);
+    --code-bg: #ebdfc3;
+    --pre-bg: #3a3026;
+    --mark-bg: #ecd88e;
+    --hl-search: #ead384;
+    --hl-active: #e2a457;
+    --hl-user: #efdc78;
+    --reader-bg: #f5edda;
+    --reader-text: #433423;
+    --reader-heading: #33271a;
+    --reader-muted: #6b5a44;
+    --reader-rule: #dfd0ae;
+    --reader-link: #8a5a2b;
+    --reader-img-filter: none;
+    /* White figure backgrounds melt into the page instead of glaring as bright rectangles. */
+    --reader-img-blend: multiply;
+    --reader-img-shadow: none;
+  }
+}

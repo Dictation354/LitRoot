@@ -7,16 +7,21 @@ import type {
   IdentityCandidate
 } from '../shared/contracts.js'
 import { supportedPaperFetchVersion } from './diagnostics.js'
-import { doiFromInput, normalizeDoi } from './identity.js'
+import { canonicalHttpUrl, doiFromInput, normalizeDoi } from './identity.js'
 
 type UnknownRecord = Record<string, unknown>
 
+interface FileArtifact { path: string; sha256: string | null; kind: string }
+
 export interface ParsedTerminalRecord {
   index: number
+  query: string | null
+  runId: string | null
   attempt: number
   status: string
   canonicalDoi: string | null
   canonicalUrl: string | null
+  verifiedUrl: string | null
   title: string | null
   provider: string | null
   source: string | null
@@ -27,6 +32,8 @@ export interface ParsedTerminalRecord {
   acceptance: AcceptanceOverall | null
   contentKind: ContentKind | null
   outputPath: string | null
+  markdownArtifacts: FileArtifact[]
+  imageIndex: FileArtifact | null
   outputSha256: string | null
   completionOrder: number | null
   raw: UnknownRecord
@@ -93,31 +100,53 @@ export function parseTerminalRecord(
   const contentRecord = nested(acceptanceRecord, 'content')
   const errorRecord = nested(value, 'error')
   const outputRecord = nested(value, 'output')
-  const outputArtifacts = Array.isArray(value.output_artifacts) ? value.output_artifacts : []
-  const markdownArtifact = outputArtifacts.find(
-    (item) => isRecord(item) && /markdown/i.test(String(item.kind))
-  )
-  const artifact = isRecord(markdownArtifact) ? markdownArtifact : {}
-  const receiptOutput = receipt && Array.isArray(value.output_paths)
-    ? value.output_paths.map(text).find((path) => path && /\.(?:md|markdown)$/i.test(path))
-    : null
+  const artifacts: FileArtifact[] = Array.isArray(value.output_artifacts) ? value.output_artifacts.flatMap((item) => (
+    isRecord(item) && typeof item.path === 'string' && typeof item.kind === 'string'
+      ? [{ kind: item.kind, path: item.path, sha256: text(item.sha256) }] : []
+  )) : []
+  const markdownArtifacts = artifacts.filter((item) => /markdown/i.test(item.kind))
+  const rank = ['primary_markdown', 'saved_markdown', 'reading_markdown']
+  markdownArtifacts.sort((left, right) => (rank.indexOf(left.kind) + 4) % 4 - (rank.indexOf(right.kind) + 4) % 4)
+  const legacyOutput = text(value.output_path ?? value.saved_markdown_path ?? outputRecord.path)
+  if (legacyOutput && !markdownArtifacts.some((item) => item.path === legacyOutput)) {
+    markdownArtifacts.push({ path: legacyOutput, kind: 'legacy_markdown', sha256: text(
+      value.output_sha256 ?? value.sha256 ?? outputRecord.sha256
+    ) })
+  }
+  if (receipt) {
+    if (Array.isArray(value.output_paths)) {
+      for (const path of value.output_paths.map(text)) {
+        if (path && /\.(?:md|markdown)$/i.test(path)) markdownArtifacts.push({ path, kind: 'primary_markdown', sha256: null })
+      }
+    }
+    const path = text(value.body_path)
+    if (path) markdownArtifacts.push({ path, kind: 'reading_markdown', sha256: null })
+  }
+  const markdown = markdownArtifacts[0]
   let status = text(value.status) ?? text(errorRecord.status) ?? (
     value.record_status === 'completed' ? 'ok' : text(value.record_status) ?? 'unknown'
   )
+  const upstreamCodes = [...(Array.isArray(value.failure_codes) ? value.failure_codes : []),
+    ...(Array.isArray(identityRecord.codes) ? identityRecord.codes : [])].flatMap((code) => {
+    const normalized = text(code)
+    return normalized ? [normalized] : []
+  })
   const errorStatus = text(errorRecord.status)
   const explicitErrorCode = text(errorRecord.code)
-  const errorCode = explicitErrorCode ?? (
+  const errorCode = explicitErrorCode ?? (upstreamCodes.includes('request_cancelled') ? 'request_cancelled' : null) ?? (
     errorStatus && !['ok', 'success', 'complete', 'completed', 'error', 'failed', 'aborted', 'unknown'].includes(errorStatus)
       ? errorStatus : null
-  ) ?? text(errorRecord.error_category ?? value.code ?? value.error_category)
-  if (value.record_status === 'aborted' || status === 'aborted') {
-    status = errorCode === 'request_cancelled' ? 'cancelled' : (
-      batch && (value.schema_version === 2 || value.schema_version === 3) &&
+  ) ?? text(errorRecord.error_category ?? value.code ?? value.error_category) ?? upstreamCodes[0] ?? null
+  if (errorCode === 'request_cancelled' || value.record_status === 'aborted' || status === 'aborted') {
+    const reason = text(errorRecord.reason)
+    const notScheduled = reason !== null && /\b(?:not scheduled|never scheduled)\b/i.test(reason)
+    const legacyNotScheduled = batch && (value.schema_version === 2 || value.schema_version === 3) &&
       supportedPaperFetchVersion(`paper-fetch ${String(value.tool_version)}`) &&
-      errorStatus === 'aborted' && explicitErrorCode && !['unknown', 'aborted'].includes(explicitErrorCode) && text(errorRecord.reason) &&
-      text(value.started_at) !== null && value.started_at === value.completed_at
-        ? 'not_scheduled' : 'failed'
-    )
+      errorStatus === 'aborted' && explicitErrorCode && !['unknown', 'aborted'].includes(explicitErrorCode) &&
+      reason && typeof value.started_at === 'string' && value.started_at === value.completed_at
+    status = notScheduled ? 'not_scheduled' :
+      errorCode === 'request_cancelled' ? 'cancelled' :
+      legacyNotScheduled ? 'not_scheduled' : 'failed'
   }
   const provenance = nested(acceptanceRecord, 'provenance')
   const object = (entry: unknown): UnknownRecord | null => isRecord(entry) ? entry : null
@@ -130,7 +159,8 @@ export function parseTerminalRecord(
     acquisition: object(value.acquisition) ?? object(provenance.acquisition),
     acceptance: {
       overall: acceptance(acceptanceRecord.overall),
-      identity: object(acceptanceRecord.identity), fetch: object(acceptanceRecord.fetch),
+      identity: receipt ? object(value.identity) : object(acceptanceRecord.identity),
+      fetch: object(acceptanceRecord.fetch),
       content: object(acceptanceRecord.content), asset: object(acceptanceRecord.asset),
       output: object(acceptanceRecord.output), provenance: object(acceptanceRecord.provenance)
     },
@@ -148,8 +178,11 @@ export function parseTerminalRecord(
     })) : []
   } : null
   const diagnosticCodes = diagnostics ? codes(diagnostics.failureCodes, diagnostics.fallbackCodes, diagnostics.warningCodes) : []
+  const query = nested(value, 'request').query ?? value.query
   return {
     index: integer(value.index, fallbackIndex),
+    query: typeof query === 'string' ? query : null,
+    runId: text(value.run_id),
     attempt: integer(value.attempt, 1),
     status,
     canonicalDoi: normalizeDoi(
@@ -159,6 +192,8 @@ export function parseTerminalRecord(
       value.canonical_url ?? value.url ?? identityRecord.url ?? identityRecord.canonical_url ??
       identityRecord.canonical_landing_url
     ),
+    verifiedUrl: identityRecord.status === 'resolved' && identityRecord.canonical_landing_verified === true &&
+      identityRecord.canonical_landing_unique === true ? canonicalHttpUrl(identityRecord.canonical_landing_url) : null,
     title: text(value.title ?? identityRecord.title),
     provider: text(errorRecord.provider) ?? text(diagnostics?.acquisition?.provider) ??
       text(value.provider) ?? text(nested(value, 'metadata').provider),
@@ -172,14 +207,15 @@ export function parseTerminalRecord(
     candidates: candidates(value.candidates ?? errorRecord.candidates),
     acceptance: acceptance(acceptanceRecord.overall ?? value.overall),
     contentKind: contentKind(
-      contentRecord.kind ?? contentRecord.content_kind ?? value.content_kind ?? contentRecord.status
+      contentRecord.kind ?? contentRecord.content_kind ?? value.content_kind ?? contentRecord.status ??
+      (typeof acceptanceRecord.content === 'string' ? acceptanceRecord.content : null) ??
+      (acceptanceRecord.has_fulltext === true || (receipt && value.target_satisfied === true) ? 'fulltext' :
+        acceptanceRecord.has_abstract === true ? 'abstract_only' : null)
     ),
-    outputPath: receipt ? receiptOutput ?? text(value.body_path) : text(
-      value.output_path ?? value.saved_markdown_path ?? outputRecord.path ?? artifact.path
-    ),
-    outputSha256: text(
-      value.output_sha256 ?? value.sha256 ?? outputRecord.sha256 ?? artifact.sha256
-    ),
+    outputPath: markdown?.path ?? null,
+    outputSha256: markdown?.sha256 ?? null,
+    markdownArtifacts,
+    imageIndex: artifacts.find((item) => item.kind === 'image_index') ?? null,
     completionOrder: null,
     raw: value
   }
@@ -231,6 +267,7 @@ export function itemFor(index: number, query: string): FetchItem {
     contentKind: null,
     outputPath: null,
     outputSha256: null,
+    archivedSha256: null,
     existingPaperId: null,
     completionOrder: null
   }
@@ -242,6 +279,9 @@ export function actionRequired(record: ParsedTerminalRecord): boolean {
   ].includes('aborted')) return false
   return (
     record.acceptance === 'action_required' ||
+    (record.acceptance !== 'failed' &&
+      ['ambiguous', 'mismatch'].includes(String(record.diagnostics?.acceptance?.identity?.status))) ||
+    record.diagnostics?.failureCodes.some((code) => ['ambiguous', 'identity_mismatch', 'manual_auth', 'lawful_access_boundary', 'auth_required', 'no_access', 'challenge', 'rate_limited'].includes(code)) ||
     ['ambiguous', 'no_access', 'auth_required', 'challenge', 'multiple_candidates', 'rate_limited'].includes(record.status) ||
     ['manual_auth', 'lawful_access_boundary', 'auth_required', 'no_access', 'challenge', 'rate_limited'].includes(record.errorCode ?? '')
   )

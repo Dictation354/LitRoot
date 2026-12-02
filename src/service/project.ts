@@ -100,8 +100,8 @@ export class LitRootProject {
   async start(): Promise<void> {
     try {
       this.status = 'scanning'
-      await this.fetch.load()
       await this.scanner.scan()
+      await this.fetch.load()
       await this.watcher.start()
       this.error = null
       this.status = this.database.summary().paperCount > 0 ? 'ready' : 'empty'

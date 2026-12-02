@@ -14,7 +14,7 @@ import { initializeProject } from './project-layout.js'
 import { LitRootProject } from './project.js'
 import { ServiceEventBus } from './events.js'
 import { LitRootError } from './errors.js'
-import { paperFetchCommandFromEnvironment, type PaperFetchCommand } from './paper-fetch-command.js'
+import type { PaperFetchCommand } from './paper-fetch-command.js'
 
 interface RegistryRecord {
   id: string
@@ -61,7 +61,7 @@ export class ProjectRegistry {
 
   constructor(
     registryPath = process.env.LITROOT_REGISTRY_PATH || defaultRegistryPath(),
-    private readonly paperFetchCommand: string | PaperFetchCommand = paperFetchCommandFromEnvironment()
+    private readonly paperFetchCommand?: string | PaperFetchCommand
   ) {
     this.registryPath = registryPath
   }

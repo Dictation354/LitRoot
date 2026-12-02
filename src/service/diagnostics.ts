@@ -80,9 +80,9 @@ export async function paperFetchAuthCommand(paperFetch: PaperFetchCommand, provi
 }
 
 export async function diagnoseEnvironment(
-  runtimeLabel = process.env.LITROOT_RUNTIME_LABEL || '本机'
+  runtimeLabel = process.env.LITROOT_RUNTIME_LABEL || '本机',
+  paperFetch = paperFetchCommandFromEnvironment()
 ): Promise<DependencyReport> {
-  const paperFetch = paperFetchCommandFromEnvironment()
   const paperFetchResult = await compatibility(paperFetch)
   const nodeVersion = process.version
   const checks: DependencyReport['checks'] = [

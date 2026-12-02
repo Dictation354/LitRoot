@@ -43,7 +43,8 @@ export function transportFor(facade: LitRootBridge): LitRootTransportBridge {
     notes: transportSection(facade.notes),
     fetch: transportSection(facade.fetch),
     feeds: transportSection(facade.feeds),
-    events: facade.events ?? { subscribe: () => () => undefined }
+    events: facade.events ?? { subscribe: () => () => undefined },
+    ...(facade.appearance ? { appearance: transportSection(facade.appearance, ['subscribe']) } : {})
   } as LitRootTransportBridge
 }
 

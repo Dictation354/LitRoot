@@ -1,3 +1,7 @@
+import { constants, statSync, accessSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { delimiter, join, resolve } from 'node:path'
+
 export interface PaperFetchCommand {
   executable: string
   prefixArgs: string[]
@@ -5,7 +9,10 @@ export interface PaperFetchCommand {
 }
 
 export function paperFetchCommandFromEnvironment(): PaperFetchCommand {
-  const executable = process.env.PAPER_FETCH_BIN || 'paper-fetch'
+  const configured = process.env.PAPER_FETCH_BIN
+  const executable = configured
+    ? (process.platform !== 'win32' && configured.includes('/') ? resolve(configured) : configured)
+    : discoverPaperFetch()
   const rawPrefix = process.env.PAPER_FETCH_PREFIX_ARGS
   if (!rawPrefix) return { executable, prefixArgs: [] }
   let value: unknown
@@ -40,4 +47,18 @@ export function paperFetchEnvironment(
     if (!env[key]?.trim()) env[key] = value
   }
   return env
+}
+
+function discoverPaperFetch(): string {
+  if (process.platform === 'win32') return 'paper-fetch'
+  const locations = (process.env.PATH?.split(delimiter) ?? []).map((directory) => resolve(directory, 'paper-fetch'))
+  locations.push(join(homedir(), '.local', 'bin', 'paper-fetch'))
+  return locations.find((path) => {
+    try {
+      accessSync(path, constants.X_OK)
+      return statSync(path).isFile()
+    } catch {
+      return false
+    }
+  }) ?? 'paper-fetch'
 }

@@ -1,6 +1,11 @@
+import { decodeImagePng, needsImageDecoder } from '../image-decoder.js'
+import { renderSvgPng } from '../svg-image.js'
 import { BrowserWindow, clipboard, ipcMain, nativeImage, shell, type IpcMainInvokeEvent } from 'electron'
 import { mkdtempSync, rmSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { createWriteStream } from 'node:fs'
+import { Readable } from 'node:stream'
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
+import { pipeline } from 'node:stream/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -21,6 +26,7 @@ import {
   runtimeTargetSchema
 } from '../../shared/contracts.js'
 import type { AppController } from '../app-controller.js'
+import type { ThemeController } from '../theme.js'
 import { ServiceClientError } from '../service-client.js'
 
 const identifier = z.string().regex(/^[a-z]+_[a-f0-9]{24}$/)
@@ -53,7 +59,8 @@ function errorPayload(error: unknown): BridgeErrorPayload {
 export function registerIpc(
   controller: AppController,
   windows: () => BrowserWindow[],
-  openPaperWindow: (projectId: string, paperId: string) => Promise<void>
+  openPaperWindow: (projectId: string, paperId: string) => Promise<void>,
+  theme?: ThemeController
 ): void {
   const trusted = <T>(handler: (event: IpcMainInvokeEvent, ...args: unknown[]) => T) =>
     async (
@@ -88,6 +95,11 @@ export function registerIpc(
   ipcMain.handle(IPC.systemCopyText, trusted((_event, value) => {
     clipboard.writeText(z.string().max(2_000_000).parse(value))
   }))
+
+  if (theme) {
+    ipcMain.handle(IPC.appearanceGet, trusted(() => theme.state()))
+    ipcMain.handle(IPC.appearanceSet, trusted((_event, value) => theme.set(value)))
+  }
 
   ipcMain.handle(IPC.projectsList, trusted(() => controller.listProjects()))
   ipcMain.handle(IPC.projectsAdd, trusted((_event, target, path, name) =>
@@ -126,39 +138,62 @@ export function registerIpc(
       z.array(identifier).min(1).max(50).parse(paperIds),
       z.boolean().parse(includeImages)
     )))
-  ipcMain.handle(IPC.papersCopyImage, trusted(async (_event, projectId, paperId, source) => {
-    const response = await controller.asset(
-      identifier.parse(projectId),
-      identifier.parse(paperId),
-      z.string().min(1).max(8_000).parse(source)
-    )
+  ipcMain.handle(IPC.papersCopyImage, trusted(async (_event, projectValue, paperValue, sourceValue, png) => {
+    const projectId = identifier.parse(projectValue)
+    const paperId = identifier.parse(paperValue)
+    const source = z.string().min(1).max(8_000).parse(sourceValue)
+    const response = await controller.asset(projectId, paperId, source)
     if (!response.ok) throw new Error('图片不存在或不允许访问。')
-    const image = nativeImage.createFromBuffer(Buffer.from(await response.arrayBuffer()))
+    const type = response.headers.get('content-type')
+    let bytes: Buffer
+    if (png instanceof Uint8Array) {
+      await response.body?.cancel()
+      bytes = Buffer.from(png)
+    } else if (type === 'image/svg+xml') {
+      await response.body?.cancel()
+      bytes = await renderSvgPng(projectId, paperId, source)
+    } else {
+      const original = await response.arrayBuffer()
+      bytes = type && needsImageDecoder(type) ? await decodeImagePng(original, type) : Buffer.from(original)
+    }
+    const image = nativeImage.createFromBuffer(bytes)
     if (image.isEmpty()) throw new Error('无法解码这张图片。')
     clipboard.writeImage(image)
   }))
-  ipcMain.handle(IPC.papersOpenImage, trusted(async (_event, projectId, paperId, source) => {
-    const response = await controller.asset(
-      identifier.parse(projectId),
-      identifier.parse(paperId),
-      z.string().min(1).max(8_000).parse(source)
-    )
+  ipcMain.handle(IPC.papersOpenImage, trusted(async (_event, projectValue, paperValue, sourceValue) => {
+    const projectId = identifier.parse(projectValue)
+    const paperId = identifier.parse(paperValue)
+    const source = z.string().min(1).max(8_000).parse(sourceValue)
+    const response = await controller.asset(projectId, paperId, source)
     if (!response.ok) throw new Error('图片不存在或不允许访问。')
     const extensions = new Map([
       ['image/png', 'png'],
       ['image/jpeg', 'jpg'],
       ['image/gif', 'gif'],
       ['image/webp', 'webp'],
-      ['image/avif', 'avif']
+      ['image/avif', 'avif'],
+      ['image/bmp', 'bmp'],
+      ['image/x-icon', 'ico'],
+      ['image/tiff', 'tiff'],
+      ['image/heic', 'heic'],
+      ['image/heif', 'heif']
     ])
-    const extension = extensions.get(response.headers.get('content-type') ?? '')
-    if (!extension) throw new Error('不支持的图片格式。')
-    const data = Buffer.from(await response.arrayBuffer())
+    const type = response.headers.get('content-type')
+    const svg = type === 'image/svg+xml'
+    const extension = svg ? 'png' : extensions.get(type ?? '')
+    if (!extension || !response.body) throw new Error('不支持的图片格式。')
+    let data: Readable
+    if (svg) {
+      await response.body.cancel()
+      data = Readable.from([await renderSvgPng(projectId, paperId, source)])
+    } else {
+      data = Readable.fromWeb(response.body as NodeReadableStream<Uint8Array>)
+    }
     const directory = mkdtempSync(join(tmpdir(), 'litroot-image-'))
     imageDirectories.add(directory)
     try {
       const path = join(directory, `image.${extension}`)
-      await writeFile(path, data, { flag: 'wx', mode: 0o600 })
+      await pipeline(data, createWriteStream(path, { flags: 'wx', mode: 0o600 }))
       const error = await shell.openPath(path)
       if (error) throw new Error(`打开图片失败：${error}`)
     } catch (error) {

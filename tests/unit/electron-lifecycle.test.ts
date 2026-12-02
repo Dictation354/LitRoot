@@ -11,7 +11,7 @@ vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
   const app = Object.assign(new EventEmitter(), {
     requestSingleInstanceLock: () => true, whenReady: async () => undefined,
-    isPackaged: false, getAppPath: () => '/tmp/litroot', quit: vi.fn()
+    isPackaged: false, getAppPath: () => '/tmp/litroot', getPath: () => '/tmp/litroot-user-data', quit: vi.fn()
   })
   class Window extends EventEmitter {
     static windows: Window[] = []
@@ -21,7 +21,8 @@ vi.mock('electron', async () => {
     loadURL = vi.fn()
     show = vi.fn()
   }
-  return { app, BrowserWindow: Window, nativeImage: { createFromPath: vi.fn() },
+  const nativeTheme = Object.assign(new EventEmitter(), { themeSource: 'system', shouldUseDarkColors: false })
+  return { app, BrowserWindow: Window, nativeImage: { createFromPath: vi.fn() }, nativeTheme,
     protocol: { registerSchemesAsPrivileged: vi.fn(), handle: vi.fn(), unhandle: vi.fn() },
     session: { defaultSession: { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn() } },
     dialog: { showMessageBoxSync: calls.choice } }

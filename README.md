@@ -7,7 +7,7 @@ LitRoot 是一个以项目目录为事实来源、面向 paper-fetch Markdown �
 它只做六件事：
 
 - 编辑论文核心元数据，并在当前项目内执行 FTS5 全文搜索和年份筛选；
-- 安全渲染 paper-fetch Markdown、正文图片、GFM 表格、代码和 MathJax 4.1.3 数学公式；
+- 安全渲染 paper-fetch Markdown、正文图片（含 SVG、BMP、ICO、TIFF、HEIC/HEIF）、GFM 表格、代码和 MathJax 4.1.3 数学公式；
 - 通过 GUI 单篇或批量调用官方 `paper-fetch fetch`，批量条目数量不设固定上限；
 - 注册多个项目，但浏览、搜索、抓取和笔记始终限定在当前项目；
 - 把项目总笔记和逐篇笔记直接保存为项目内 Markdown。
@@ -57,7 +57,7 @@ paper-fetch 的独立 `scripts/review_markdown_math.mjs --modules-root /path/to/
 
 ## 抓取与验收
 
-LitRoot 不复制抓取逻辑。单篇使用 `paper-fetch fetch --query`，批量使用 UTF-8 query file 和最终 JSONL 结果；单篇保留独立 manifest。两者都通过 stderr JSONL 事件显示实时进度，通过 stdin 请求协作式取消，固定参数为：
+LitRoot 不复制抓取逻辑。普通单篇使用 `paper-fetch fetch --query` 并保留独立 manifest。长引用和批量输入使用 UTF-8 query file 与最终 JSONL 结果，编号前跳过空行和 `#` 注释。两者都通过 stderr JSONL 事件显示实时进度，通过 stdin 请求协作式取消，固定参数为：
 
 ```text
 --progress jsonl
@@ -70,7 +70,7 @@ LitRoot 不复制抓取逻辑。单篇使用 `paper-fetch fetch --query`，批�
 
 单篇、批量及两种刷新入口都逐项展示中文阶段、阶段耗时、当前轮次的正文图/公式/表格图计数与取消按钮。取消请求先显示“取消中”，执行端确认后显示“已取消”，其余论文继续；进入“验收归档”的结果会完成归档事务。汇总按“已结束 X/N”分别统计成功、降级、失败、受限、需要操作和取消。顶层 `status=ok` 不等于全文完成；摘要和 metadata 结果最多为 `limited`。
 
-LitRoot 要求 **paper-fetch 7.0.1 或更高正式版本**，并支持 `--progress jsonl` 和 `--control-stdin`。依赖诊断及创建/恢复前使用同一检查；旧版、无法识别的版本、预发行版或能力缺失时提示升级，任务不会被创建或重置，已有文献和历史任务仍可查看。
+LitRoot 要求 **paper-fetch 7.0.1 或更高正式版本**，并支持 `--progress jsonl` 和 `--control-stdin`。依赖诊断及创建/恢复按显式配置、目标环境的 `PATH`、Unix 的 `~/.local/bin/paper-fetch` 查找，并使用同一兼容性检查；旧版、无法识别的版本、预发行版或能力缺失时提示升级，任务不会被创建或重置，已有文献和历史任务仍可查看。
 
 Windows 官方 `.cmd` 入口转为 Python 启动时，会继承安装目录的 `offline.env`；安装包包含独立 Node 时，还会补齐指向它的 `MATHML_TO_LATEX_NODE_BIN` 和 `PLAYWRIGHT_NODEJS_PATH` 默认值。已有非空环境设置优先。诊断与抓取使用相同环境，`.exe`、Linux/macOS 和 WSL 不推断该 Windows 配置位置。
 
@@ -78,7 +78,7 @@ Windows 官方 `.cmd` 入口转为 Python 启动时，会继承安装目录的 `
 
 所有新结果先写入 `.litroot/tmp/`。每篇完成后立即独立验收、归档并更新文献列表，无需等待整批结束。取消项的部分产物留在暂存区，不入库；取消刷新保留旧全文，可显式“从 manifest 恢复”重新执行取消项。LitRoot 复核身份、可信 frontmatter、内容级别、资产边界、实际路径和 SHA-256 后再归档。刷新结果不是全文或资产验收失败时，旧正文保持不变；笔记和元数据覆盖永远不会被刷新替换。
 
-兼容 paper-fetch 7.7 的 stdout 回执：单篇结果恢复时优先读取回执指向的暂存区内详细 manifest，不可用时读取回执中的 Markdown 路径。扫描 `papers/` 时排除 `.paper-fetch-results/` 内部阅读快照，避免将 `body.md` 重复入库。
+恢复时按当次运行的 ID、序号和查询核对结果。终态事件和最终 JSONL 缺项时，从暂存区的逐篇 manifest 或回执恢复。只剩内部 `body.md` 快照时也可归档，图片链接会改写为该论文的归档路径。归档完成以正文进入索引为准。
 
 ## 安全边界
 

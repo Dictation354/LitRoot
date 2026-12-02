@@ -5,6 +5,22 @@ import { parsePaperMarkdown } from '../../src/service/paper-markdown.js'
 import { paperMarkdown } from '../helpers.js'
 
 describe('trusted paper-fetch Markdown', () => {
+  it.each(['complete', 'limited'])('reads the bold abstract in the %s paper-fetch fixture', (fixture) => {
+    const raw = readFileSync(new URL(`../fixtures/paper-fetch-7.0.1/${fixture}.md`, import.meta.url), 'utf8')
+    expect(parsePaperMarkdown(raw)).toMatchObject({
+      kind: 'paper', paper: { metadata: { abstract: 'Accepted abstract.' } }
+    })
+  })
+
+  it.each([
+    ['**Abstract.** First line.\r\nSecond line.\r\n\r\nBody paragraph.', 'First line.\r\nSecond line.'],
+    ['## Abstract.\n\n### Methods\nStudy methods.\n\n### Results\nStudy results.\n# Body\nFull text.', '### Methods\nStudy methods.\n\n### Results\nStudy results.'],
+    ['## Abstract\n\nFirst paragraph.\n\nSecond paragraph.\n## Results\nBody.', 'First paragraph.\n\nSecond paragraph.']
+  ])('extracts the complete abstract within its Markdown boundary', (body, abstract) => {
+    const raw = paperMarkdown().replace(/## Abstract[\s\S]*/, body)
+    expect(parsePaperMarkdown(raw)).toMatchObject({ kind: 'paper', paper: { metadata: { abstract } } })
+  })
+
   it('reads the publication year from the unchanged paper-fetch 7.6.2 golden', () => {
     const raw = readFileSync(new URL('../fixtures/paper-fetch-7.6.2/extracted.md', import.meta.url), 'utf8')
     const result = parsePaperMarkdown(raw)

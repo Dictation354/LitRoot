@@ -1,7 +1,8 @@
 import type {
   BridgeResult,
   LitRootBridge,
-  LitRootTransportBridge
+  LitRootTransportBridge,
+  ThemeState
 } from '../../shared/contracts'
 
 export class BridgeError extends Error {
@@ -23,6 +24,28 @@ async function value<T>(result: Promise<BridgeResult<T>>): Promise<T> {
 
 async function complete(result: Promise<BridgeResult<null>>): Promise<void> {
   await value(result)
+}
+
+function systemThemeState(): ThemeState {
+  const dark = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches
+  return { preference: 'system', resolved: dark ? 'dark' : 'light' }
+}
+
+function appearance(transport: LitRootTransportBridge): LitRootBridge['appearance'] {
+  const section = transport.appearance
+  if (!section) {
+    // Transports without appearance support simply follow the system and ignore changes.
+    return {
+      get: async () => systemThemeState(),
+      set: async () => systemThemeState(),
+      subscribe: () => () => undefined
+    }
+  }
+  return {
+    get: () => value(section.get()),
+    set: (preference) => value(section.set(preference)),
+    subscribe: (listener) => section.subscribe(listener)
+  }
 }
 
 let currentTransport: LitRootTransportBridge | null = null
@@ -53,8 +76,8 @@ function facade(transport: LitRootTransportBridge): LitRootBridge {
       export: (projectId, paperIds, includeImages) => value(
         transport.papers.export(projectId, paperIds, includeImages)
       ),
-      copyImage: (projectId, paperId, source) => complete(
-        transport.papers.copyImage(projectId, paperId, source)
+      copyImage: (projectId, paperId, source, png) => complete(
+        png ? transport.papers.copyImage(projectId, paperId, source, png) : transport.papers.copyImage(projectId, paperId, source)
       ),
       openImage: (projectId, paperId, source) => complete(
         transport.papers.openImage(projectId, paperId, source)
@@ -83,7 +106,8 @@ function facade(transport: LitRootTransportBridge): LitRootBridge {
       items: (request) => value(transport.feeds.items(request)),
       markRead: (request) => complete(transport.feeds.markRead(request))
     },
-    events: transport.events
+    events: transport.events,
+    appearance: appearance(transport)
   }
 }
 

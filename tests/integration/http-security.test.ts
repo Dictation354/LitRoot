@@ -95,3 +95,38 @@ describe('localhost service security', () => {
     await registry.close()
   })
 })
+
+it('accepts line-streamed fetch inputs above the JSON size limit and retains the JSON entry point', async () => {
+  const sandbox = await mkdtemp(join(tmpdir(), 'litroot-fetch-stream-'))
+  sandboxes.push(sandbox)
+  const fake = await createFakePaperFetch(join(sandbox, 'bin'))
+  const registry = new ProjectRegistry(join(sandbox, 'registry.json'), fake)
+  const token = 'a'.repeat(64)
+  const server = new LitRootHttpServer(registry, token)
+  try {
+    await writePaper(sandbox, 'paper.md', paperMarkdown())
+    const project = await registry.register(sandbox)
+    const port = await server.start()
+    const base = `http://127.0.0.1:${port}`
+    const client = new LitRootServiceClient(base, token)
+    const inputs = Array.from({ length: 800 }, (_, index) =>
+      `10.4242/litroot.test citation ${index} ${'word '.repeat(800)}end`
+    )
+    expect(Buffer.byteLength(JSON.stringify(inputs))).toBeGreaterThan(3 * 1024 * 1024)
+    const run = await client.createFetch({ projectId: project.id, inputs })
+    expect(run.items.map((item) => item.query)).toEqual(inputs)
+    await waitFor(() => registry.require(project.id).fetch.get(run.id).state === 'completed')
+    expect(registry.require(project.id).fetch.get(run.id).items.every((item) => item.existingPaperId)).toBe(true)
+    const response = await fetch(`${base}/api/v1/projects/${project.id}/fetch`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ inputs: ['', '# comment', '10.4242/litroot.test'] })
+    })
+    expect(response.status).toBe(202)
+    const payload = await response.json() as { items: Array<{ index: number; query: string }> }
+    expect(payload.items).toMatchObject([{ index: 1, query: '10.4242/litroot.test' }])
+  } finally {
+    await server.close()
+    await registry.close()
+  }
+})

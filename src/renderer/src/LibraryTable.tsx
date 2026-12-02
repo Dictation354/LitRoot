@@ -1,7 +1,6 @@
 import type { Dispatch, DragEvent, MouseEvent as ReactMouseEvent, PointerEvent, SetStateAction } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import type { PaperListItem, PaperSortField } from '../../shared/contracts'
-import { useMenuFocus } from './workspace-hooks'
 import { FormattedTitle } from './FormattedTitle'
 import { Icon } from './Icon'
 import type {
@@ -9,6 +8,7 @@ import type {
   LibraryPreferences
 } from './library-preferences'
 import { reorderLibraryColumns } from './library-preferences'
+import { MenuItem, MenuSeparator, PopupMenu, pointerMenuPosition } from './ui/Menu'
 
 interface LibraryTableProps {
   items: PaperListItem[]
@@ -123,13 +123,12 @@ export function LibraryTable({
 }: LibraryTableProps) {
   const draggedColumn = useRef<LibraryColumnKey | null>(null)
   const [contextMenu, setContextMenu] = useState<{
-    x: number
-    y: number
+    left: number
+    top: number
     paper: PaperListItem
     papers: PaperListItem[]
   } | null>(null)
   const [resizingWidths, setResizingWidths] = useState<Partial<Record<LibraryColumnKey, number>> | null>(null)
-  const menuRef = useMenuFocus(Boolean(contextMenu), () => setContextMenu(null))
   const dragCleanup = useRef<(() => void) | null>(null)
   useEffect(() => () => dragCleanup.current?.(), [])
   const visibleColumns = preferences.columns.filter((column) => column.visible)
@@ -219,22 +218,6 @@ export function LibraryTable({
     window.addEventListener('pointercancel', finish, { once: true })
   }
 
-  useEffect(() => {
-    if (!contextMenu) return
-    const close = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setContextMenu(null)
-    }
-    const dismiss = (): void => setContextMenu(null)
-    window.addEventListener('keydown', close)
-    window.addEventListener('resize', dismiss)
-    window.addEventListener('scroll', dismiss, true)
-    return () => {
-      window.removeEventListener('keydown', close)
-      window.removeEventListener('resize', dismiss)
-      window.removeEventListener('scroll', dismiss, true)
-    }
-  }, [contextMenu])
-
   const selectRange = (paperId: string): string[] => {
     const anchorIndex = items.findIndex((paper) => paper.id === selectionAnchorId)
     const targetIndex = items.findIndex((paper) => paper.id === paperId)
@@ -270,8 +253,7 @@ export function LibraryTable({
       ? items.filter((item) => selected.has(item.id))
       : [paper]
     setContextMenu({
-      x: Math.min(event.clientX, Math.max(8, window.innerWidth - 224)),
-      y: Math.min(event.clientY, Math.max(8, window.innerHeight - 286)),
+      ...pointerMenuPosition(event.clientX, event.clientY, 216, 278),
       paper,
       papers: contextPapers
     })
@@ -438,39 +420,37 @@ export function LibraryTable({
           <small>拖动表头排序，拖动分隔线调整宽度。</small>
         </div>
       </details>
-      {contextMenu && (
-        <div
-          className="paper-context-layer"
-          onPointerDown={(event) => {
-            if (event.currentTarget === event.target) setContextMenu(null)
-          }}
-        >
-          <div
-            ref={menuRef}
+      {contextMenu && (() => {
+        const exportIds = selectedPaperIds.length > 0 ? selectedPaperIds : [contextMenu.paper.id]
+        const count = contextMenu.papers.length
+        return (
+          <PopupMenu
             className="paper-context-menu"
-            role="menu"
-            style={{ left: contextMenu.x, top: contextMenu.y }}
+            layerClassName="paper-context-layer"
+            label="文献操作"
+            portal={false}
+            position={contextMenu}
+            onClose={() => setContextMenu(null)}
           >
-            <button type="button" role="menuitem" onClick={() => contextAction(() => onOpen(contextMenu.paper))}>打开到新标签页</button>
-            <button type="button" role="menuitem" onClick={() => contextAction(() => onOpenWindow(contextMenu.paper))}>打开到新窗口</button>
-            <button
-              type="button"
-              role="menuitem"
+            <MenuItem icon="book" onClick={() => contextAction(() => onOpen(contextMenu.paper))}>打开到新标签页</MenuItem>
+            <MenuItem icon="external" onClick={() => contextAction(() => onOpenWindow(contextMenu.paper))}>打开到新窗口</MenuItem>
+            <MenuItem
+              icon="search"
               disabled={!contextMenu.paper.url && !contextMenu.paper.doi}
               onClick={() => contextAction(() => onOpenOnline(contextMenu.paper))}
-            >在线查看</button>
-            <button type="button" role="menuitem" onClick={() => contextAction(() => onReveal(contextMenu.paper))}>打开文件目录</button>
-            <span className="paper-context-separator" role="separator" />
-            <button type="button" role="menuitem" onClick={() => contextAction(() => {
+            >在线查看</MenuItem>
+            <MenuItem icon="folder" onClick={() => contextAction(() => onReveal(contextMenu.paper))}>打开文件目录</MenuItem>
+            <MenuSeparator className="paper-context-separator" />
+            <MenuItem icon="refresh" title={`刷新所选 ${count} 篇中带 DOI 的文献`} onClick={() => contextAction(() => {
               const refreshable = contextMenu.papers.filter((paper) => Boolean(paper.doi))
               onBatchRefresh(refreshable, contextMenu.papers.length - refreshable.length)
-            })}>批量刷新</button>
-            <span className="paper-context-separator" role="separator" />
-            <button type="button" role="menuitem" onClick={() => contextAction(() => onExport(selectedPaperIds.length > 0 ? selectedPaperIds : [contextMenu.paper.id], false))}>导出文件（仅文本）</button>
-            <button type="button" role="menuitem" onClick={() => contextAction(() => onExport(selectedPaperIds.length > 0 ? selectedPaperIds : [contextMenu.paper.id], true))}>导出文件（文本 + 图片）</button>
-          </div>
-        </div>
-      )}
+            })}>批量刷新</MenuItem>
+            <MenuSeparator className="paper-context-separator" />
+            <MenuItem onClick={() => contextAction(() => onExport(exportIds, false))}>导出文件（仅文本）</MenuItem>
+            <MenuItem onClick={() => contextAction(() => onExport(exportIds, true))}>导出文件（文本 + 图片）</MenuItem>
+          </PopupMenu>
+        )
+      })()}
       {!loading && items.length === 0 && (
         <div className="table-empty">
           <Icon name={filtered ? 'search' : 'book'} size={30} />

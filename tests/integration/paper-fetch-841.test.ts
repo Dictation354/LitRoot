@@ -1,0 +1,172 @@
+import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { ServiceEventBus } from '../../src/service/events.js'
+import { initializeProject } from '../../src/service/project-layout.js'
+import { LitRootProject } from '../../src/service/project.js'
+import { waitFor, writePaper, paperMarkdown } from '../helpers.js'
+
+const source = process.env.LITROOT_PAPER_FETCH_841_SOURCE
+const python = process.env.LITROOT_PAPER_FETCH_PYTHON
+const entry = fileURLToPath(new URL('../fixtures/paper-fetch-7.3.4/offline-cli.py', import.meta.url))
+
+async function fixture() {
+  const root = await mkdtemp(join(tmpdir(), 'litroot-841-'))
+  const layout = await initializeProject(root)
+  const command = {
+    executable: python!, prefixArgs: [entry],
+    envDefaults: { LITROOT_PAPER_FETCH_SOURCE: source!, LITROOT_CONTRACT_ROOT: root, LITROOT_CONTRACT_FAULT: 'delivery' }
+  }
+  const project = new LitRootProject(layout, new ServiceEventBus(), command)
+  await project.start()
+  return { root, layout, project, command }
+}
+
+async function terminal(project: LitRootProject, runId: string) {
+  await waitFor(() => ['completed', 'cancelled', 'interrupted'].includes(project.fetch.get(runId).state), 20_000)
+  return project.fetch.get(runId)
+}
+
+describe.skipIf(!source || !python)('paper-fetch 8.4.1 offline CLI', () => {
+  it('archives a mixed batch with comments, a snapshot, image collisions and no DOI field', async () => {
+    const { root, layout, project } = await fixture()
+    try {
+      const queries = ['10.5555/ordinary-asset', '10.5555/snapshot-asset', '10.5555/no-doi-markdown']
+      const run = await project.fetch.create({
+        projectId: layout.id, inputs: ['# first comment', queries[0]!, '', queries[1]!, '  # second comment', queries[2]!]
+      })
+      const completed = await terminal(project, run.id)
+      expect(completed.items.map((item) => [item.index, item.query, item.state])).toEqual(
+        queries.map((query, index) => [index + 1, query, 'complete'])
+      )
+      const snapshot = completed.items[1]!
+      expect(snapshot.outputPath).toMatch(/-body\.md$/)
+      const raw = await readFile(snapshot.outputPath!, 'utf8')
+      expect(raw).not.toContain('../../../assets/')
+      expect(snapshot.archivedSha256).toBe(createHash('sha256').update(raw).digest('hex'))
+      expect(snapshot.outputSha256).not.toBe(snapshot.archivedSha256)
+      const papers = project.search({ projectId: layout.id }).items
+      const snapshotPaper = papers.find((item) => item.doi === queries[1])!
+      const detail = project.getPaper(snapshotPaper.id)!
+      expect(detail.fetchedMetadata).toMatchObject({
+        authors: ['Family, Given', 'Contributing Author'],
+        keywords: ['metadata, intact', 'paper fetch']
+      })
+      const asset = await project.readAsset(snapshotPaper.id, detail.assetPaths[0]!)
+      expect(asset?.contentType).toBe('image/png')
+      asset?.body.destroy()
+      const ordinary = papers.find((item) => item.doi === queries[0])!
+      expect(project.getPaper(ordinary.id)?.assetPaths).not.toEqual(detail.assetPaths)
+      expect(papers.find((item) => item.doi === queries[2])).toBeDefined()
+      await project.updateMetadata({ projectId: layout.id, paperId: detail.id, patch: { authors: [], keywords: [] } })
+      await project.scan()
+      expect(project.getPaper(detail.id)).toMatchObject({ authors: [], keywords: [], fetchedMetadata: detail.fetchedMetadata })
+    } finally {
+      await project.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  it('recovers a durable item without its terminal event or batch JSONL and retries only the other item', async () => {
+    const { root, layout, project, command } = await fixture()
+    let reopened: LitRootProject | undefined
+    try {
+      const inputs = ['10.5555/interruption-first', '10.5555/interruption-second']
+      const run = await project.fetch.create({ projectId: layout.id, inputs, concurrency: 1 })
+      const interrupted = await terminal(project, run.id)
+      expect(interrupted.state).toBe('interrupted')
+      expect(interrupted.items.map((item) => item.state)).toEqual(['complete', 'cancelled'])
+      const outputs = await readdir(layout.runs)
+      expect(outputs.some((name) => name.endsWith('.results.jsonl'))).toBe(false)
+      await project.close()
+      // Model a service exit before the app manifest recorded the archival result.
+      await writeFile(run.manifestPath, JSON.stringify({ ...interrupted, state: 'running', items: run.items }))
+      reopened = new LitRootProject(layout, new ServiceEventBus(), command)
+      await reopened.start()
+      const resumed = await reopened.fetch.resume(run.id)
+      expect(resumed.items[0]).toMatchObject({
+        state: 'complete', attempt: 1, outputPath: interrupted.items[0]!.outputPath,
+        archivedSha256: interrupted.items[0]!.archivedSha256
+      })
+      const completed = await terminal(reopened, run.id)
+      expect(completed.items.map((item) => [item.query, item.state, item.attempt])).toEqual([
+        [inputs[0], 'complete', 1], [inputs[1], 'complete', 2]
+      ])
+      expect(completed.executionIndexes).toEqual([2])
+    } finally {
+      await (reopened ?? project).close()
+      await rm(root, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  it('uses a query file for a long single reference and maps cancellation past comments', async () => {
+    const { root, layout, project } = await fixture()
+    try {
+      const long = `10.5555/long-test ${'detailed reference '.repeat(250)}`.trim()
+      const run = await project.fetch.create({ projectId: layout.id, inputs: ['# comment', long] })
+      expect((await terminal(project, run.id)).items[0]).toMatchObject({ state: 'complete', query: long })
+      const gated = await project.fetch.create({
+        projectId: layout.id, inputs: ['# comment', '10.5555/gated', '', '10.5555/fast'], concurrency: 1
+      })
+      await waitFor(() => project.fetch.get(gated.id).items[0]?.stage === 'fetching')
+      await project.fetch.cancelItem(gated.id, 1)
+      expect((await terminal(project, gated.id)).items.map((item) => item.state)).toEqual(['cancelled', 'complete'])
+    } finally {
+      await project.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  it('rolls back the previous Markdown and image when a refreshed revision fails indexing', async () => {
+    const { root, layout, project } = await fixture()
+    try {
+      const inputs = ['10.5555/rollback-asset']
+      const original = await project.fetch.create({ projectId: layout.id, inputs })
+      const { items: [saved] } = await terminal(project, original.id)
+      expect(saved?.state).toBe('complete')
+      const [paper] = project.search({ projectId: layout.id }).items
+      const raw = await readFile(saved!.outputPath!)
+      const paths = project.getPaper(paper!.id)!.assetPaths
+      const image = await readFile(join(layout.papers, paths[0]!))
+      const db = new DatabaseSync(layout.database)
+      try {
+        db.exec(`CREATE TRIGGER reject_revision BEFORE UPDATE OF raw_markdown ON papers
+          WHEN instr(NEW.raw_markdown, 'Revision rejection') > 0
+          BEGIN SELECT RAISE(ABORT, 'revision rejected by test'); END`)
+      } finally { db.close() }
+      await writeFile(join(root, 'alternate-content'), '')
+      const refresh = await project.fetch.create({ projectId: layout.id, inputs, refreshPaperId: paper!.id })
+      const failed = (await terminal(project, refresh.id)).items[0]!
+      expect(failed).toMatchObject({ state: 'failed', errorCode: 'archive_index_failed', reason: expect.stringContaining('revision rejected by test') })
+      expect(await readFile(saved!.outputPath!)).toEqual(raw)
+      expect(await readFile(join(layout.papers, paths[0]!))).toEqual(image)
+      expect(project.getPaper(paper!.id)?.assetPaths).toEqual(paths)
+      expect(project.summary()).toMatchObject({ paperCount: 1, issueCount: 0 })
+    } finally {
+      await project.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  }, 30_000)
+})
+
+it('indexes same-title no-DOI papers independently by path', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'litroot-path-identity-'))
+  const layout = await initializeProject(root)
+  const project = new LitRootProject(layout, new ServiceEventBus())
+  try {
+    const raw = paperMarkdown().replace(/^doi:.*$/m, 'has_abstract: true')
+    await writePaper(root, 'one.md', raw)
+    await writePaper(root, 'two.md', raw)
+    await project.start()
+    const papers = project.search({ projectId: layout.id }).items
+    expect(papers.map((paper) => paper.doi)).toEqual(['', ''])
+    expect(new Set(papers.map((paper) => paper.id)).size).toBe(2)
+  } finally {
+    await project.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})

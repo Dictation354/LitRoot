@@ -7,6 +7,7 @@ parent test order cancellation against acquisition and terminal publication.
 import json
 import os
 from pathlib import Path
+import signal
 import socket
 import struct
 import sys
@@ -39,6 +40,20 @@ class CaptureStderr:
     def write(self, value):
         with log_lock, (root / "events.jsonl").open("a", encoding="utf-8") as stream:
             stream.write(value)
+        if os.environ.get("LITROOT_CONTRACT_FAULT") == "delivery" and value.strip():
+            try:
+                event = json.loads(value)
+            except json.JSONDecodeError:
+                event = {}
+            if event.get("type") == "terminal":
+                record = event["record"]
+                query = record["request"]["query"]
+                if "snapshot" in query:
+                    for artifact in record["output_artifacts"]:
+                        if artifact["kind"] == "primary_markdown":
+                            Path(artifact["path"]).unlink()
+                if "interruption-first" in query:
+                    os.kill(os.getpid(), signal.SIGKILL)
         return sys.__stderr__.write(value)
 
     def flush(self):
@@ -103,6 +118,13 @@ def fetch(query, *, context, **_kwargs):
     env.quality.asset_summary.expected = len(assets)
     env.article.quality.asset_summary = env.quality.asset_summary
     env.markdown = env.article.to_ai_markdown()
+    if os.environ.get("LITROOT_CONTRACT_FAULT") == "delivery":
+        if "no-doi-markdown" in doi:
+            env.markdown = "\n".join(line for line in env.markdown.split("\n") if not line.startswith("doi:"))
+        if (root / "alternate-content").exists():
+            env.markdown += "\n\n## Revision rejection\n"
+        env.article.metadata.authors = ["Family, Given", "Contributing Author"]
+        env.article.metadata.keywords = ["metadata, intact", "paper fetch"]
     if assets:
         env.markdown += "\n![Fixture figure](https://example.test/figure.png)\n"
     context.report_progress("stage", stage="assets")

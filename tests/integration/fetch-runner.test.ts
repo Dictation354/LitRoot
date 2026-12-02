@@ -119,7 +119,9 @@ describe('paper-fetch task orchestration', () => {
       } else {
         expect(item).toMatchObject({ stage: 'terminal', state: 'complete', completionOrder: mode === 'terminal' ? 1 : null })
         if (mode === 'explicit') expect(item.source).toBe('explicit_manifest')
-        expect(item.outputPath).toBe(join(project.layout.papers, mode === 'body' ? 'body.md' : 'FetchBot_2025_Fetched_paper_1.md'))
+        expect(item.outputPath).toEqual(mode === 'body'
+          ? expect.stringMatching(/[a-f0-9]{24}-body\.md$/)
+          : join(project.layout.papers, 'FetchBot_2025_Fetched_paper_1.md'))
         expect(await readFile(item.outputPath!, 'utf8')).toContain('Complete fake full text body.')
         expect(project.summary()).toMatchObject({ paperCount: 2, issueCount: 0 })
       }
@@ -145,7 +147,7 @@ describe('paper-fetch task orchestration', () => {
       await writeFile(executable, script.replace('paper-fetch 7.0.1', 'paper-fetch 8.0.0').replace(
         "event('run_started', 0, { total: queries.length })",
         `event('run_started', 0, { total: queries.length })
-const rateLimits = ${JSON.stringify(records)}.map((record) => ({ ...record, run_id: runId }))
+const rateLimits = ${JSON.stringify(records)}.map((record) => ({ ...record, run_id: runId, request: { query: queries[record.index - 1] } }))
 for (const record of rateLimits.slice(0, 2)) event('terminal', record.index, { record })
 await writeFile(value('--batch-results'), rateLimits.map((record) => JSON.stringify(record)).join('\\n') + '\\n')
 process.exit(1)`
@@ -384,17 +386,17 @@ process.exit(1)`
     const saved = (await terminal(project, first.id)).items[0]!
     const original = await readFile(saved.outputPath!, 'utf8')
     const second = await project.fetch.create({ projectId: project.layout.id, inputs: ['10.5555/second'] })
-    const rejected = (await terminal(project, second.id)).items[0]!
+    const archived = (await terminal(project, second.id)).items[0]!
 
-    expect(rejected).toMatchObject({ state: 'failed', errorCode: 'archive_commit_failed' })
-    expect(rejected.reason).toContain('重名')
+    expect(archived.state).toBe('complete')
+    expect(archived.outputPath).not.toBe(saved.outputPath)
     expect(await readFile(saved.outputPath!, 'utf8')).toBe(original)
-    expect(await readdir(project.layout.papers)).toEqual(['FetchBot_2025_Fetched_paper_1.md'])
-    expect(project.search({ projectId: project.layout.id }).total).toBe(1)
+    expect(await readdir(project.layout.papers)).toHaveLength(2)
+    expect(project.search({ projectId: project.layout.id }).total).toBe(2)
     await project.close()
   })
 
-  it.each([false, true])('preserves relative image paths and refuses asset collisions (existing=%s)', async (existing) => {
+  it.each([false, true])('preserves relative image paths and archives colliding images separately (existing=%s)', async (existing) => {
     const { project } = await fixture()
     const asset = join(project.layout.papers, 'assets', 'figure.png')
     if (existing) {
@@ -405,10 +407,13 @@ process.exit(1)`
     const item = (await terminal(project, created.id)).items[0]!
 
     if (existing) {
-      expect(item).toMatchObject({ state: 'failed', errorCode: 'archive_commit_failed' })
-      expect(item.reason).toContain('重名')
+      expect(item.state).toBe('complete')
+      expect(item.archivedSha256).not.toBe(item.outputSha256)
       expect(await readFile(asset, 'utf8')).toBe('Existing image bytes')
-      expect(await readdir(project.layout.papers)).toEqual(['assets'])
+      const { items: [paper] } = project.search({ projectId: project.layout.id })
+      const found = await project.readAsset(paper!.id, project.getPaper(paper!.id)!.assetPaths[0]!)
+      expect(found?.size).toBe(8)
+      found?.body.destroy()
     } else {
       expect(item.state).toBe('complete')
       expect(item.outputPath).toBe(join(project.layout.papers, 'FetchBot_2025_Fetched_paper_1.md'))

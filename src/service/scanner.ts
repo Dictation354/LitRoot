@@ -1,3 +1,4 @@
+import { readFetchedMetadata } from './fetched-metadata.js'
 import { opendir, readFile, realpath, stat } from 'node:fs/promises'
 import { extname, relative, resolve } from 'node:path'
 import type { ScanResult } from '../shared/contracts.js'
@@ -15,8 +16,6 @@ interface Candidate {
   addedAt: string | null
   modifiedAt: string
 }
-
-const MAX_MARKDOWN_BYTES = 64 * 1024 * 1024
 
 async function walkPapers(layout: ProjectLayout, signal?: AbortSignal): Promise<Candidate[]> {
   const candidates: Candidate[] = []
@@ -36,7 +35,6 @@ async function walkPapers(layout: ProjectLayout, signal?: AbortSignal): Promise<
       }
       if (!entry.isFile() || !['.md', '.markdown'].includes(extname(entry.name).toLowerCase())) continue
       const info = await stat(path)
-      if (info.size > MAX_MARKDOWN_BYTES) continue
       const canonical = await realpath(path)
       if (!isPathInside(canonicalPapers, canonical)) continue
       candidates.push({
@@ -75,12 +73,15 @@ export class ProjectScanner {
       return operation
     }
     if (this.followUp) return this.followUp
-    const followUp = this.current.then(() => this.run(), () => this.run())
+    const runNext = (): Promise<ScanResult> => {
+      this.followUp = null
+      return this.run()
+    }
+    const followUp = this.current.then(runNext, runNext)
     this.current = followUp
     this.followUp = followUp
     void followUp.finally(() => {
       if (this.current === followUp) this.current = null
-      if (this.followUp === followUp) this.followUp = null
     }).catch(() => undefined)
     return followUp
   }
@@ -112,7 +113,17 @@ export class ProjectScanner {
 
       for (const candidate of candidates) {
         controller.signal.throwIfAborted()
-        const raw = await readFile(candidate.path, { encoding: 'utf8', signal: controller.signal })
+        let raw: string
+        let fetched: Awaited<ReturnType<typeof readFetchedMetadata>>
+        try {
+          raw = await readFile(candidate.path, { encoding: 'utf8', signal: controller.signal })
+          fetched = await readFetchedMetadata(this.layout.metadata, candidate.relativePath)
+        } catch (error) {
+          controller.signal.throwIfAborted()
+          if (this.database.setIssue(candidate.relativePath, `论文读取失败：${error instanceof Error ? error.message : String(error)}`)) announce()
+          counts.issues += 1
+          continue
+        }
         const storedAtPath = persistedIdentities.get(candidate.relativePath)
         const knownPaperId = this.database.idAtPath(candidate.relativePath) ?? storedAtPath?.paperId
         let knownStored = storedAtPath
@@ -125,9 +136,12 @@ export class ProjectScanner {
             continue
           }
         }
-        const knownFingerprint = sha256(
-          `${PAPER_MARKDOWN_PARSE_VERSION}\0${raw}\0${JSON.stringify(knownStored?.overrides ?? {})}\0${candidate.addedAt ?? ''}`
+        const revision = sha256(raw)
+        if (fetched?.revision !== revision) fetched = null
+        const fingerprint = (overrides: object): string => sha256(
+          `${PAPER_MARKDOWN_PARSE_VERSION}\0${revision}\0${JSON.stringify(fetched)}\0${JSON.stringify(overrides)}\0${candidate.addedAt ?? ''}`
         )
+        const knownFingerprint = fingerprint(knownStored?.overrides ?? {})
         if (this.database.fingerprint(candidate.relativePath) === knownFingerprint) {
           seen.add(candidate.relativePath)
           counts.unchanged += 1
@@ -141,10 +155,14 @@ export class ProjectScanner {
           continue
         }
 
+        if (fetched) {
+          parsed.paper.metadata = fetched.metadata
+          parsed.paper.verifiedUrl = fetched.verifiedUrl
+        }
         const paperId = knownPaperId ??
           paperIdFor(
             parsed.paper.metadata.doi || null,
-            parsed.paper.metadata.url || null,
+            parsed.paper.verifiedUrl,
             candidate.relativePath
           )
         let stored = knownStored?.paperId === paperId ? knownStored : null
@@ -169,33 +187,39 @@ export class ProjectScanner {
 
         const overrides = stored?.overrides ?? {}
         const effective = mergeMetadata(parsed.paper.metadata, overrides)
-        const duplicate = effective.doi
-          ? this.database.findByDoi(effective.doi, paperId)
-          : null
+        const duplicate = this.database.findBySourceIdentity(parsed.paper.metadata.doi || null, parsed.paper.verifiedUrl, paperId) ??
+          (effective.doi ? this.database.findByDoi(effective.doi, paperId) : null)
         if (duplicate) {
           if (this.database.setIssue(
             candidate.relativePath,
-            `DOI ${effective.doi} 与 ${duplicate.relativePath} 冲突。`
+            `论文身份与 ${duplicate.relativePath} 冲突。`
           )) announce()
           counts.issues += 1
           continue
         }
 
         announce()
-        seen.add(candidate.relativePath)
-        this.database.upsert({
-          id: paperId,
-          relativePath: candidate.relativePath,
-          filePath: candidate.path,
-          fingerprint: sha256(`${PAPER_MARKDOWN_PARSE_VERSION}\0${raw}\0${JSON.stringify(overrides)}\0${candidate.addedAt ?? ''}`),
-          rawMarkdown: raw,
-          parsed: parsed.paper,
-          overrides,
-          addedAt: candidate.addedAt,
-          modifiedAt: candidate.modifiedAt
-        })
-        await this.metadata.write(paperId, candidate.relativePath, overrides)
-        counts.indexed += 1
+        try {
+          if (!stored || stored.sourcePath !== candidate.relativePath) {
+            await this.metadata.write(paperId, candidate.relativePath, overrides)
+          }
+          this.database.upsert({
+            id: paperId,
+            relativePath: candidate.relativePath,
+            filePath: candidate.path,
+            fingerprint: fingerprint(overrides),
+            rawMarkdown: raw,
+            parsed: parsed.paper,
+            overrides,
+            addedAt: candidate.addedAt,
+            modifiedAt: candidate.modifiedAt
+          })
+          seen.add(candidate.relativePath)
+          counts.indexed += 1
+        } catch (error) {
+          this.database.setIssue(candidate.relativePath, `论文索引失败：${error instanceof Error ? error.message : String(error)}`)
+          counts.issues += 1
+        }
       }
 
       const removed = this.database.removeMissing(seen, seenCandidates)

@@ -58,6 +58,20 @@ describe('paper-fetch record parsing', () => {
     })?.status).toBe('cancelled')
   })
 
+  it.each([
+    ['Request cancelled.', 'cancelled'],
+    ['Item was not scheduled because the batch was cancelled.', 'not_scheduled']
+  ])('classifies compact receipt with reason %s', (reason, status) => {
+    const record = parseTerminalRecord({
+      contract: 'paper-fetch/receipt', schema_version: 2, index: 2, query: '10.5555/example',
+      status: 'aborted', error: { status: 'aborted', reason },
+      identity: { status: 'unavailable', codes: ['request_cancelled'] },
+      failure_codes: ['request_cancelled'], acceptance: { overall: 'failed', has_fulltext: false }
+    })!
+    expect(record).toMatchObject({ status, errorCode: 'request_cancelled', query: '10.5555/example' })
+    expect(record.diagnostics?.acceptance?.identity?.codes).toEqual(['request_cancelled'])
+  })
+
   it('reads compatible nested identity, output artifact, error, and acceptance fields', () => {
     const record = parseTerminalRecord({
       index: 2,

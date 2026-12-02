@@ -1,3 +1,4 @@
+import { decodeImagePng, needsImageDecoder } from './image-decoder.js'
 import { join } from 'node:path'
 import {
   app,
@@ -10,10 +11,12 @@ import {
 import { AppController } from './app-controller.js'
 import { denyRendererPermissions, developmentRendererUrl } from './electron-security.js'
 import { registerIpc, unregisterIpc } from './ipc/register-ipc.js'
+import { ThemeController, WINDOW_BACKGROUND } from './theme.js'
 import { IPC } from '../shared/contracts.js'
 
 let mainWindow: BrowserWindow | null = null
 let controller: AppController | null = null
+let theme: ThemeController | null = null
 const managedWindows = new Set<BrowserWindow>()
 const readerWindows = new Map<string, BrowserWindow>()
 const singleInstance = app.requestSingleInstanceLock()
@@ -29,7 +32,7 @@ app.on('second-instance', () => {
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'litroot-asset',
-    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true }
   }
 ])
 
@@ -60,7 +63,16 @@ async function registerAssetProtocol(): Promise<void> {
     try {
       const response = await controller.asset(parsed.projectId, parsed.paperId, parsed.source)
       if (!response.ok) return new Response('Not found', { status: 404 })
-      return response
+      const headers = new Headers(response.headers)
+      headers.set('Access-Control-Allow-Origin', '*')
+      const type = headers.get('Content-Type')
+      if (type && needsImageDecoder(type)) {
+        const png = await decodeImagePng(await response.arrayBuffer(), type)
+        headers.set('Content-Type', 'image/png')
+        headers.set('Content-Length', String(png.byteLength))
+        return new Response(new Uint8Array(png), { headers })
+      }
+      return new Response(response.body, { headers })
     } catch {
       return new Response('Not found', { status: 404 })
     }
@@ -127,7 +139,7 @@ function createWindow(): BrowserWindow {
     minWidth: 1080,
     minHeight: 680,
     show: false,
-    backgroundColor: '#f5f3ed',
+    backgroundColor: theme?.backgroundColor() ?? WINDOW_BACKGROUND.light,
     title: 'LitRoot',
     icon: nativeImage.createFromPath(iconPath),
     webPreferences: windowPreferences()
@@ -161,7 +173,7 @@ async function openPaperWindow(projectId: string, paperId: string): Promise<void
     minWidth: 720,
     minHeight: 520,
     show: false,
-    backgroundColor: '#f5f3ed',
+    backgroundColor: theme?.backgroundColor() ?? WINDOW_BACKGROUND.light,
     title: 'LitRoot 阅读器',
     icon: nativeImage.createFromPath(iconPath),
     webPreferences: windowPreferences()
@@ -182,10 +194,20 @@ async function start(): Promise<void> {
       if (!window.isDestroyed()) window.webContents.send(IPC.eventsPush, event)
     }
   })
+  theme = new ThemeController(
+    join(app.getPath('userData'), 'preferences.json'),
+    () => managedWindows,
+    (state) => {
+      for (const window of managedWindows) {
+        if (!window.isDestroyed()) window.webContents.send(IPC.appearancePush, state)
+      }
+    }
+  )
+  theme.load()
   await controller.start()
   await registerAssetProtocol()
   mainWindow = createWindow()
-  registerIpc(controller, () => [...managedWindows], openPaperWindow)
+  registerIpc(controller, () => [...managedWindows], openPaperWindow, theme)
 }
 
 app.on('certificate-error', (event, _webContents, _url, _error, _certificate, callback) => {

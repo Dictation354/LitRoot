@@ -24,7 +24,7 @@ export const MAX_INSPECTOR_WIDTH = 520
 export const MIN_MAIN_WIDTH = 480
 export const RESIZER_WIDTH = 5
 
-const PROJECT_STORAGE_KEY = 'litroot.current-project'
+export const PROJECT_STORAGE_KEY = 'litroot.current-project'
 const SIDEBAR_WIDTH_KEY = 'litroot.sidebar-width'
 const INSPECTOR_WIDTH_KEY = 'litroot.inspector-width'
 const DEFAULT_SIDEBAR_WIDTH = 236

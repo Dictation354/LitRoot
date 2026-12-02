@@ -7,7 +7,7 @@ LitRoot is a project-scoped, local literature manager for Markdown produced by p
 It deliberately provides only six capabilities:
 
 - edit core bibliographic metadata and run project-local FTS5 search with a year filter;
-- safely render paper-fetch Markdown, local body images, GFM tables, code, and MathJax 4.1.3 math;
+- safely render paper-fetch Markdown, local body images (including SVG, BMP, ICO, TIFF, and HEIC/HEIF), GFM tables, code, and MathJax 4.1.3 math;
 - invoke the official `paper-fetch fetch` command for one paper or batches without a fixed item count limit;
 - register multiple projects while strictly scoping every browse, search, fetch, and note operation to the active project;
 - store project and per-paper notes as ordinary Markdown inside the project.
@@ -57,7 +57,7 @@ Metadata merges as “project override > fetched value.” A missing key inherit
 
 ## Fetch and acceptance
 
-LitRoot never reimplements retrieval. It calls `paper-fetch fetch --query` for one input and uses a UTF-8 query file and a final JSONL result file for batches; single fetches retain their manifest. Both use stderr JSONL progress events and stdin cancellation commands. Every archive explicitly requests:
+LitRoot never reimplements retrieval. A regular single fetch uses `paper-fetch fetch --query` and keeps its own manifest. Long references and batches use a UTF-8 query file and a final JSONL result file. Blank lines and `#` comments are skipped before numbering. Both use stderr JSONL progress events and stdin cancellation commands. Every archive explicitly requests:
 
 ```text
 --progress jsonl
@@ -74,11 +74,11 @@ New results first land in `.litroot/tmp/`. Identity, trusted front matter, conte
 
 Single and batch fetches and refreshes show stages, elapsed stage time, and asset counts for the current source/pass. Each result is validated and archived as soon as its terminal event arrives. Item cancellation first shows “cancelling” and becomes “cancelled” after engine confirmation; other inputs continue. Results already entering archival finish that transaction. Cancelled refreshes preserve existing full text, and cancelled partial output stays in staging until an explicit resume.
 
-LitRoot requires **paper-fetch 7.0.1 or a later stable release**, with `--progress jsonl` and `--control-stdin`. Diagnostics and create/resume use the same check. Older, unrecognized, prerelease or capability-incomplete engines receive an upgrade message before any task is created or reset. Existing papers and historical tasks remain readable.
+LitRoot requires **paper-fetch 7.0.1 or a later stable release**, with `--progress jsonl` and `--control-stdin`. Diagnostics and create/resume use the same check and lookup order. Explicit configuration takes precedence, followed by the target runtime's `PATH` and the official Unix path `~/.local/bin/paper-fetch`. Older, unrecognized, prerelease or capability-incomplete engines receive an upgrade message before any task is created or reset. Existing papers and historical tasks remain readable.
 
 When converting the official Windows `.cmd` launcher to its Python entry point, LitRoot supplies the installation’s `offline.env` as the default `PAPER_FETCH_ENV_FILE`. If the installation includes a separate Node runtime, it also supplies `MATHML_TO_LATEX_NODE_BIN` and `PLAYWRIGHT_NODEJS_PATH` defaults pointing to it. Nonempty user settings take precedence; diagnostics and fetching share the environment. Native `.exe`, Linux/macOS and WSL entries do not infer a Windows installation path.
 
-Single-result recovery supports paper-fetch 7.7 stdout receipts, preferring the detailed manifest referenced inside staging and falling back to the receipt’s Markdown paths. Scans exclude `.paper-fetch-results/` reading snapshots under `papers/` so internal `body.md` files are not indexed as additional papers.
+Recovery checks the engine run ID, item index, and query. Missing terminal events or final JSONL entries are recovered from per-paper manifests or receipts in staging. If only `body.md` is available, LitRoot archives the snapshot and rewrites its image paths. Archival succeeds once the paper is indexed.
 
 Task details retain source, acquisition route, error codes, fallback reasons and asset/content quality summaries. A copyable manual authentication command appears only for providers declared by the engine; LitRoot never logs in automatically. Unscheduled items caused by rate limits or batch stops are counted separately from cancellations and can be retried with unfinished items. Successfully archived items remain intact.
 

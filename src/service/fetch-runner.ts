@@ -1,3 +1,6 @@
+import { paperFetchQueryLine, queryLineBreak } from '../shared/batch-input.js'
+import { createReadStream } from 'node:fs'
+import { createInterface } from 'node:readline'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import {
@@ -20,7 +23,6 @@ import { doiFromInput, sha256 } from './identity.js'
 import { errorMessage, LitRootError } from './errors.js'
 import { normalizePaperFetchCommand, paperFetchEnvironment, type PaperFetchCommand } from './paper-fetch-command.js'
 import {
-  isReceipt,
   itemFor,
   authenticationRequired,
   parseJsonLines,
@@ -71,30 +73,30 @@ function copyRun(run: FetchRun): FetchRun {
 export class PaperFetchRunner {
   private readonly processes = new Map<string, ChildProcess>()
   private readonly runs = new Map<string, FetchRun>()
-  private readonly engineRunIds = new Map<string, string>()
   private readonly tasks = new Map<string, Promise<void>>()
-  private readonly command: PaperFetchCommand
+  private readonly writes = new Map<string, Promise<void>>()
+  private command: PaperFetchCommand
   private readonly acceptance: FetchAcceptance
 
   constructor(
     private readonly layout: ProjectLayout,
     private readonly database: ProjectDatabase,
-    private readonly scanner: ProjectScanner,
+    scanner: ProjectScanner,
     private readonly events: ServiceEventBus,
-    command?: string | PaperFetchCommand
+    private readonly configuredCommand?: string | PaperFetchCommand
   ) {
-    const normalized = normalizePaperFetchCommand(command)
-    this.command = normalized
-    this.acceptance = new FetchAcceptance(layout, database)
+    this.command = normalizePaperFetchCommand(configuredCommand)
+    this.acceptance = new FetchAcceptance(layout, database, scanner)
   }
 
-  private files(runId: string): RunFiles {
+  private files(runId: string, generation = 0): RunFiles {
+    const execution = generation === 0 ? runId : `${runId}-${generation}`
     return {
       appManifest: join(this.layout.runs, `${runId}.litroot.json`),
-      queryFile: join(this.layout.runs, `${runId}.queries.txt`),
-      paperFetchManifest: join(this.layout.runs, `${runId}.paper-fetch.json`),
-      batchResults: join(this.layout.runs, `${runId}.results.jsonl`),
-      temporaryDirectory: join(this.layout.temporary, runId)
+      queryFile: join(this.layout.runs, `${execution}.queries.txt`),
+      paperFetchManifest: join(this.layout.runs, `${execution}.paper-fetch.json`),
+      batchResults: join(this.layout.runs, `${execution}.results.jsonl`),
+      temporaryDirectory: join(this.layout.temporary, execution)
     }
   }
 
@@ -107,14 +109,24 @@ export class PaperFetchRunner {
     }
     for await (const entry of entries) {
       if (!entry.isFile() || !/^run_[a-f0-9]{24}\.litroot\.json$/.test(entry.name)) continue
+      let parsed: FetchRun
       try {
-        const parsed = fetchRunSchema.parse(JSON.parse(await readFile(join(this.layout.runs, entry.name), 'utf8')))
-        parsed.completionCounter = Math.max(parsed.completionCounter, ...parsed.items.map((item) => item.completionOrder ?? 0))
-        if (['queued', 'running', 'cancelling', 'interrupted'].includes(parsed.state)) this.markInterrupted(parsed)
-        this.runs.set(parsed.id, parsed)
-        await this.persist(parsed)
+        parsed = fetchRunSchema.parse(JSON.parse(await readFile(join(this.layout.runs, entry.name), 'utf8')))
       } catch {
-        // A corrupt app manifest is ignored; paper-fetch's own manifest remains untouched for audit.
+        // The engine's own records remain available when app history cannot be read.
+        continue
+      }
+      parsed.completionCounter = parsed.items.reduce((max, item) => Math.max(max, item.completionOrder ?? 0), parsed.completionCounter)
+      this.runs.set(parsed.id, parsed)
+      if (['queued', 'running', 'cancelling', 'interrupted'].includes(parsed.state)) {
+        const files = this.files(parsed.id, parsed.executionGeneration)
+        try {
+          await this.reconcile(parsed, files, { exitCode: null, signal: null, stdout: '', stderr: '' })
+          this.markInterrupted(parsed)
+          await this.persist(parsed)
+        } catch (error) {
+          await this.failRun(parsed, error)
+        }
       }
     }
   }
@@ -133,10 +145,11 @@ export class PaperFetchRunner {
 
   async create(request: CreateFetchRunRequest): Promise<FetchRun> {
     const normalizedRequest = createFetchRunRequestSchema.parse(request)
+    this.command = normalizePaperFetchCommand(this.configuredCommand)
     await requirePaperFetchProgress(this.command)
     const runId = `run_${sha256(`${now()}\0${Math.random()}`).slice(0, 24)}`
     const files = this.files(runId)
-    const inputs = normalizedRequest.inputs.map((input) => input.trim())
+    const inputs = normalizedRequest.inputs
     const run: FetchRun = {
       schemaVersion: 1,
       id: runId,
@@ -149,6 +162,8 @@ export class PaperFetchRunner {
       startedAt: null,
       finishedAt: null,
       manifestPath: files.appManifest,
+      engineRunId: null,
+      executionGeneration: 0,
       executionIndexes: [],
       completionCounter: 0,
       items: inputs.map((input, index) => itemFor(index + 1, input))
@@ -159,8 +174,6 @@ export class PaperFetchRunner {
     if (run.refreshPaperIds?.some((paperId) => !this.database.reference(paperId))) {
       throw new LitRootError('invalid_refresh', '批量刷新只支持当前项目中已存在的论文。')
     }
-    await mkdir(files.temporaryDirectory, { recursive: true })
-    await atomicWriteFile(files.queryFile, `${inputs.join('\n')}\n`)
     this.runs.set(run.id, run)
     await this.persist(run)
     this.launch(run, false)
@@ -192,7 +205,7 @@ export class PaperFetchRunner {
   }
 
   private sendCancel(run: FetchRun, index: number | null): void {
-    const engineRunId = this.engineRunIds.get(run.id)
+    const engineRunId = run.engineRunId
     const child = this.processes.get(run.id)
     if (!engineRunId || !child?.stdin?.writable) return
     const engineIndex = index === null ? null : run.executionIndexes.indexOf(index) + 1
@@ -202,13 +215,18 @@ export class PaperFetchRunner {
 
   async resume(runId: string): Promise<FetchRun> {
     const run = this.requireMutable(runId)
-    if (this.processes.has(runId)) throw new LitRootError('run_active', '抓取任务仍在运行。', 409)
+    if (this.tasks.has(runId)) throw new LitRootError('run_active', '抓取任务仍在运行。', 409)
     if (!['interrupted', 'cancelled', 'completed'].includes(run.state)) {
       throw new LitRootError('run_not_resumable', '该任务当前不能恢复。', 409)
     }
+    if (!run.items.some((item) => this.needsRetry(item))) return copyRun(run)
+    this.command = normalizePaperFetchCommand(this.configuredCommand)
     await requirePaperFetchProgress(this.command)
+    if (this.tasks.has(runId) || ['queued', 'running', 'cancelling'].includes(run.state)) {
+      throw new LitRootError('run_active', '抓取任务仍在运行。', 409)
+    }
     for (const item of run.items) {
-      if (['complete', 'degraded', 'limited'].includes(item.state)) continue
+      if (!this.needsRetry(item)) continue
       item.stage = 'queued'
       item.stageStartedAt = now()
       item.assetProgress = null
@@ -225,6 +243,9 @@ export class PaperFetchRunner {
       item.acceptance = null
       item.completionOrder = null
     }
+    run.executionGeneration += 1
+    run.engineRunId = null
+    run.executionIndexes = []
     run.state = 'queued'
     run.startedAt = null
     run.finishedAt = null
@@ -233,13 +254,16 @@ export class PaperFetchRunner {
     return copyRun(run)
   }
 
+  private needsRetry(item: FetchRun['items'][number]): boolean {
+    return !item.outputPath && !item.existingPaperId && item.errorCode !== 'invalid_query_line'
+  }
+
   async close(): Promise<void> {
-    for (const run of this.runs.values()) {
-      if (['queued', 'running', 'cancelling'].includes(run.state)) run.state = 'interrupted'
-    }
+    const interrupted = [...this.runs.values()].filter((run) => ['queued', 'running', 'cancelling'].includes(run.state))
+    for (const run of interrupted) run.state = 'interrupted'
     for (const [runId, child] of this.processes) this.terminateProcess(runId, child)
     await Promise.all([...this.tasks.values()].map((task) => task.catch(() => undefined)))
-    await Promise.all([...this.runs.values()].map((run) => this.persist(run)))
+    await Promise.all(interrupted.map((run) => this.persist(run)))
   }
 
   private launch(run: FetchRun, resume: boolean): void {
@@ -261,10 +285,17 @@ export class PaperFetchRunner {
     const active: number[] = []
     for (const item of run.items) {
       if (!['pending', 'cancelling'].includes(item.state)) continue
+      if (!paperFetchQueryLine(item.query) || queryLineBreak.test(item.query)) {
+        item.stage = 'terminal'
+        item.state = 'not_scheduled'
+        item.errorCode = 'invalid_query_line'
+        item.reason = '历史条目不是有效的单行查询。'
+        continue
+      }
       const refreshPaperId = run.refreshPaperIds?.[item.index - 1] ?? run.refreshPaperId ?? undefined
       const normalized = doiFromInput(item.query)
       if (normalized) {
-        const existing = this.database.findByDoi(normalized, refreshPaperId)
+        const existing = this.database.findBySourceIdentity(normalized, null, refreshPaperId) ?? this.database.findByDoi(normalized, refreshPaperId)
         if (existing) {
           item.stage = 'terminal'
           item.state = 'action_required'
@@ -284,7 +315,7 @@ export class PaperFetchRunner {
   }
 
   private async execute(run: FetchRun, resume: boolean): Promise<void> {
-    const files = this.files(run.id)
+    const files = this.files(run.id, run.executionGeneration)
     const activeIndexes = this.activeIndexes(run)
     run.executionIndexes = [...activeIndexes]
     if (run.state !== 'cancelling') run.state = 'running'
@@ -297,38 +328,19 @@ export class PaperFetchRunner {
     }
 
     const activeQueries = activeIndexes.map((index) => run.items[index - 1]?.query ?? '')
+    await mkdir(files.temporaryDirectory, { recursive: true })
     await atomicWriteFile(files.queryFile, `${activeQueries.join('\n')}\n`)
 
-    const batch = run.executionIndexes.length > 1
-    const args = batch
+    const queryFile = activeQueries.length > 1 || activeQueries[0]!.startsWith('-') || Buffer.byteLength(activeQueries[0]!, 'utf8') > 4_000
+    const args = queryFile
       ? this.batchArguments(run, files, resume)
-      : this.singleArguments(run, files, activeIndexes[0] ?? 1, resume)
-    if (resume) await atomicWriteFile(batch ? files.batchResults : files.paperFetchManifest, '')
-    const result = await this.spawnProcess(run, args)
+      : this.singleArguments(run, files, activeIndexes[0]!, resume)
+    const result = await this.spawnProcess(run, files, args)
+    await this.reconcile(run, files, result)
 
-    if (batch) {
-      await this.applyBatchRecords(run, files, activeIndexes, result)
-    } else if (run.items[(activeIndexes[0] ?? 1) - 1]?.stage !== 'terminal') {
-      const record = await this.readSingleRecord(files, result.stdout)
-      await this.acceptRecord(
-        run,
-        activeIndexes[0] ?? 1,
-        record ?? parseTerminalRecord({
-          index: 1,
-          status: (run.state as string) === 'cancelling'
-            ? 'cancelled'
-            : result.exitCode === 0 ? 'ok' : 'error',
-          output_path: join(files.temporaryDirectory, `item-${activeIndexes[0] ?? 1}-attempt-${run.items[(activeIndexes[0] ?? 1) - 1]?.attempt ?? 1}.md`),
-          reason: result.stderr.trim() || `paper-fetch exited with code ${result.exitCode}`
-        }) as ParsedTerminalRecord,
-        files.temporaryDirectory
-      )
-    }
-
-    await this.scanner.scan()
-    if ((run.state as string) === 'interrupted') {
-      this.markInterrupted(run)
-    } else if ((run.state as string) === 'cancelling' || result.signal) {
+    if ((run.state as string) === 'interrupted' || (result.signal && (run.state as string) !== 'cancelling')) {
+      this.markInterrupted(run, result.signal ? `paper-fetch 进程被 ${result.signal} 中断；可从 manifest 恢复。` : undefined)
+    } else if ((run.state as string) === 'cancelling') {
       for (const item of run.items) {
         if (['pending', 'running', 'cancelling'].includes(item.state)) {
           item.stage = 'terminal'
@@ -385,7 +397,7 @@ export class PaperFetchRunner {
     ]
   }
 
-  private spawnProcess(run: FetchRun, args: string[]): Promise<ProcessResult> {
+  private spawnProcess(run: FetchRun, files: RunFiles, args: string[]): Promise<ProcessResult> {
     return new Promise((resolveProcess, reject) => {
       const child = spawn(this.command.executable, [...this.command.prefixArgs, ...args], {
         cwd: this.layout.root,
@@ -422,21 +434,22 @@ export class PaperFetchRunner {
         }
         const event = parsed.data
         if (event.type === 'run_started') {
-          if (this.engineRunIds.has(run.id) || event.total !== run.executionIndexes.length) return
-          this.engineRunIds.set(run.id, event.run_id)
+          if (run.engineRunId !== null || event.total !== run.executionIndexes.length) return
+          run.engineRunId = event.run_id
+          persistProgress()
           if (run.state === 'cancelling') this.sendCancel(run, null)
           else for (const item of run.items) {
             if (item.state === 'cancelling') this.sendCancel(run, item.index)
           }
           return
         }
-        if (event.run_id !== this.engineRunIds.get(run.id)) return
+        if (event.run_id !== run.engineRunId) return
         const index = run.executionIndexes[event.index - 1]
         const item = index ? run.items[index - 1] : undefined
         if (!index || !item || terminals.has(index) || item.stage === 'terminal') return
         if (event.type === 'terminal') {
           const record = parseTerminalRecord(event.record, event.index, run.executionIndexes.length > 1)
-          if (!record || record.index !== event.index || event.record.run_id !== event.run_id) return
+          if (!record || !this.matches(run, event.index, record)) return
           terminals.add(index)
           item.completionOrder = ++run.completionCounter
           item.stage = 'acceptance'
@@ -444,8 +457,7 @@ export class PaperFetchRunner {
           item.state = 'running'
           enqueue(async () => {
             await this.persist(run)
-            await this.acceptRecord(run, index, record, this.files(run.id).temporaryDirectory)
-            await this.scanner.scan()
+            await this.acceptRecord(run, index, record, files.temporaryDirectory)
             await this.persist(run)
           })
         } else if (event.type === 'stage') {
@@ -475,16 +487,11 @@ export class PaperFetchRunner {
           partial = partial.slice(end + 1)
           receive(line)
         }
-        if (partial.length > 1_000_000) {
-          stderr = partial.slice(-1_000_000)
-          partial = ''
-        }
       })
       child.once('error', reject)
       child.once('close', (exitCode, signal) => {
         if (partial) receive(partial)
         if (this.processes.get(run.id) === child) this.processes.delete(run.id)
-        this.engineRunIds.delete(run.id)
         void updates.then(() => {
           if (updateError) reject(updateError)
           else resolveProcess({ exitCode, signal, stdout, stderr })
@@ -519,43 +526,90 @@ export class PaperFetchRunner {
     child.once('close', () => clearTimeout(timer))
   }
 
-  private async recordsFromJsonl(path: string): Promise<ParsedTerminalRecord[]> {
-    try {
-      const values = parseJsonLines(await readFile(path, 'utf8'))
-      const latest = new Map<number, ParsedTerminalRecord>()
+  private matches(run: FetchRun, position: number, record: ParsedTerminalRecord, receiptPath = false): boolean {
+    const item = run.items[(run.executionIndexes[position - 1] ?? 0) - 1]
+    if (!item || !run.engineRunId || record.raw.index !== position) return false
+    if (record.runId !== run.engineRunId && !(record.runId === null && receiptPath)) return false
+    return record.query === item.query || (record.query === null && !record.raw.tool_version)
+  }
+
+  private async reconcile(run: FetchRun, files: RunFiles, result: ProcessResult): Promise<void> {
+    if (run.executionIndexes.length === 0) return
+    const records = new Map<number, ParsedTerminalRecord>()
+    const collect = (values: unknown[]): void => {
       for (const value of values) {
-        const record = parseTerminalRecord(value, 1, true)
-        if (!record) continue
-        const current = latest.get(record.index)
-        if (!current || record.attempt >= current.attempt) latest.set(record.index, record)
+        const record = parseTerminalRecord(value, 1, run.executionIndexes.length > 1)
+        if (!record || !this.matches(run, record.index, record)) continue
+        if ((records.get(record.index)?.attempt ?? 0) <= record.attempt) records.set(record.index, record)
       }
-      return [...latest.values()].sort((left, right) => left.index - right.index)
-    } catch {
-      return []
+    }
+    collect(await this.jsonlValues(files.batchResults))
+    collect(await this.readManifestValues(files.paperFetchManifest))
+    const stdout = parseJsonLines(result.stdout)
+      .map((value) => parseTerminalRecord(value, 1, run.executionIndexes.length > 1))
+      .filter((value) => value !== null)
+    for (const [offset, index] of run.executionIndexes.entries()) {
+      const item = run.items[index - 1]!
+      if (item.stage === 'terminal' && !(run.state === 'interrupted' && item.state === 'cancelled')) continue
+      const position = offset + 1
+      const record = records.get(position) ?? await this.readDeliveredRecord(run, files, position, stdout)
+      if (record) {
+        item.stage = 'acceptance'
+        await this.acceptRecord(run, index, record, files.temporaryDirectory)
+        await this.persist(run)
+      } else if (result.exitCode !== null && run.state !== 'cancelling' && run.state !== 'interrupted') {
+        item.stage = 'terminal'
+        item.state = 'failed'
+        item.acceptance = 'failed'
+        item.reason = [
+          'paper-fetch 没有为该输入写入可核对的结果。',
+          `paper-fetch exited with code ${result.exitCode}`, result.stderr.trim()
+        ].filter(Boolean).join('\n')
+      }
     }
   }
 
-  private async applyBatchRecords(
-    run: FetchRun,
-    files: RunFiles,
-    indexes: number[],
-    result: ProcessResult
-  ): Promise<void> {
-    const records = await this.recordsFromJsonl(files.batchResults)
-    const byIndex = new Map(records.map((record) => [record.index, record]))
-    for (const [position, originalIndex] of indexes.entries()) {
-      if (run.items[originalIndex - 1]?.stage === 'terminal') continue
-      const record = byIndex.get(position + 1) ?? parseTerminalRecord({
-        index: position + 1,
-        status: ['cancelling', 'interrupted'].includes(run.state) || result.signal ? 'cancelled' : 'error',
-        reason: [
-          'paper-fetch 没有为该输入写入 terminal JSONL record。',
-          result.signal ? `paper-fetch terminated by ${result.signal}` : `paper-fetch exited with code ${result.exitCode}`,
-          result.stderr.trim() || result.stdout.trim()
-        ].filter(Boolean).join('\n')
-      }) as ParsedTerminalRecord
-      await this.acceptRecord(run, originalIndex, record, files.temporaryDirectory)
+  private async jsonlValues(path: string): Promise<unknown[]> {
+    const input = createReadStream(path, { encoding: 'utf8' })
+    const lines = createInterface({ input, crlfDelay: Infinity })
+    const values: unknown[] = []
+    try {
+      for await (const line of lines) values.push(...parseJsonLines(line))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    } finally {
+      lines.close()
     }
+    return values
+  }
+
+  private async readDeliveredRecord(
+    run: FetchRun, files: RunFiles, position: number, stdout: ParsedTerminalRecord[]
+  ): Promise<ParsedTerminalRecord | null> {
+    const id = run.engineRunId
+    if (!id || !/^[\w-]+$/.test(id)) return null
+    const directory = join(files.temporaryDirectory, '.paper-fetch-results', id, String(position))
+    const read = async (candidate: string, receipt = false): Promise<ParsedTerminalRecord | null> => {
+      const path = await canonicalFileInside(files.temporaryDirectory, candidate)
+      if (!path) return null
+      for (const value of await this.readManifestValues(path)) {
+        const record = parseTerminalRecord(value, position, run.executionIndexes.length > 1)
+        if (record && this.matches(run, position, record, receipt)) return record
+      }
+      return null
+    }
+    const manifest = await read(join(directory, 'manifest.json'))
+    if (manifest) return manifest
+    const receipt = await read(join(directory, 'receipt.json'), true)
+    if (receipt) return receipt
+    // Older CLI receipts on stdout are tied to the current execution by their delivery path.
+    for (const record of stdout) {
+      if (this.matches(run, position, record)) return record
+      const path = record.raw.manifest_path
+      if (path !== join(directory, 'manifest.json') && record.raw.body_path !== join(directory, 'body.md')) continue
+      if (this.matches(run, position, record, true)) return record
+    }
+    return null
   }
 
   private finishRun(run: FetchRun): void {
@@ -571,13 +625,13 @@ export class PaperFetchRunner {
     run.finishedAt = now()
   }
 
-  private markInterrupted(run: FetchRun): void {
+  private markInterrupted(run: FetchRun, reason = '服务已停止；可从 manifest 恢复。'): void {
     run.state = 'interrupted'
     for (const item of run.items) {
       if (['pending', 'running', 'cancelling'].includes(item.state)) {
         item.stage = 'terminal'
         item.state = 'cancelled'
-        item.reason = '服务已停止；可从 manifest 恢复。'
+        item.reason = reason
       }
     }
   }
@@ -588,27 +642,6 @@ export class PaperFetchRunner {
     } catch {
       return []
     }
-  }
-
-  private async readSingleRecord(files: RunFiles, stdout: string): Promise<ParsedTerminalRecord | null> {
-    const explicit = (await this.readManifestValues(files.paperFetchManifest)).map((value) => parseTerminalRecord(value)).findLast(Boolean)
-    if (explicit) return explicit
-
-    const record = parseJsonLines(stdout).map((value) => parseTerminalRecord(value)).findLast(Boolean)
-    if (!record || !isReceipt(record.raw) || typeof record.raw.manifest_path !== 'string') return record ?? null
-
-    const manifest = await canonicalFileInside(files.temporaryDirectory, record.raw.manifest_path)
-    if (!manifest) return record
-
-    const detailed = (await this.readManifestValues(manifest))
-      .map((value) => parseTerminalRecord(value))
-      .findLast((value) => {
-        if (!value || value.raw.index !== record.index) return false
-        const { schema_version, record_status } = value.raw
-        return (schema_version === 2 || schema_version === 3) &&
-          (record_status === 'completed' || record_status === 'failed' || record_status === 'aborted')
-      })
-    return detailed ?? record
   }
 
   private async failRun(run: FetchRun, error: unknown): Promise<void> {
@@ -629,12 +662,20 @@ export class PaperFetchRunner {
 
   private async persist(run: FetchRun): Promise<void> {
     const parsed = fetchRunSchema.parse(run)
-    await atomicWriteFile(this.files(run.id).appManifest, `${JSON.stringify(parsed, null, 2)}\n`)
-    this.events.emit({
-      type: 'fetch.changed',
-      projectId: this.layout.id,
-      at: now(),
-      run: copyRun(parsed)
+    const write = (this.writes.get(run.id) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+      await atomicWriteFile(this.files(run.id).appManifest, `${JSON.stringify(parsed, null, 2)}\n`)
+      this.events.emit({
+        type: 'fetch.changed',
+        projectId: this.layout.id,
+        at: now(),
+        run: copyRun(parsed)
+      })
     })
+    this.writes.set(run.id, write)
+    try {
+      await write
+    } finally {
+      if (this.writes.get(run.id) === write) this.writes.delete(run.id)
+    }
   }
 }

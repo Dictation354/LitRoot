@@ -11,7 +11,9 @@ describe('paper identity', () => {
   it.each([
     ['DOI: 10.1234/ABC.7.', '10.1234/abc.7'],
     ['https://doi.org/10.1234/ABC.7?download=1', '10.1234/abc.7'],
-    ['urn:doi:10.1234/ABC.7', '10.1234/abc.7']
+    ['urn:doi:10.1234/ABC.7', '10.1234/abc.7'],
+    ['https://doi.org/10.1234%2F%41%E2%80%91b', '10.1234/a-b'],
+    ['10.1002/(SICI)1097‐0258(19961015)15:19%3C2197::AID-SIM357%3E3.0.CO;2-5', '10.1002/(sici)1097-0258(19961015)15:19<2197::aid-sim357>3.0.co;2-5']
   ])('normalizes DOI %s', (input, expected) => {
     expect(normalizeDoi(input)).toBe(expected)
   })

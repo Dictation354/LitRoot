@@ -1,6 +1,5 @@
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import ReactMarkdown, { type Components, type UrlTransform } from 'react-markdown'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
@@ -8,8 +7,11 @@ import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import { rehypeMathjax } from '../../shared/markdown-math.mjs'
 import { isSafeLocalImageSource, safeMarkdownLink } from '../../shared/markdown-security'
+import { READER_PALETTE_LABELS, useReaderPalette } from './appearance'
 import { bridge, errorMessage } from './bridge'
-import { useMenuFocus, type ReadingPosition } from './workspace-hooks'
+import { Icon } from './Icon'
+import { MenuItem, PopupMenu, pointerMenuPosition } from './ui/Menu'
+import type { ReadingPosition } from './workspace-hooks'
 
 interface MarkdownReaderProps {
   projectId: string
@@ -81,6 +83,19 @@ function loadReaderFontSize(): number {
   } catch {
     return DEFAULT_READER_FONT_SIZE
   }
+}
+
+async function imagePng(image: HTMLImageElement): Promise<Uint8Array> {
+  await image.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = image.naturalWidth
+  canvas.height = image.naturalHeight
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('无法读取图片像素。')
+  context.drawImage(image, 0, 0)
+  const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+  if (!png) throw new Error('无法生成 PNG 图片。')
+  return new Uint8Array(await png.arrayBuffer())
 }
 
 function highlightRegistry(): HighlightRegistry | null {
@@ -185,7 +200,14 @@ const MarkdownBody = memo(function MarkdownBody({ projectId, paperId, title, mar
         onClick={(event) => {
           event.preventDefault()
           if (href?.startsWith('#') && href !== '#blocked-link') {
-            document.getElementById(href.slice(1))?.scrollIntoView({ behavior: 'smooth' })
+            let fragment = href.slice(1)
+            try { fragment = decodeURIComponent(fragment) } catch { /* Use the literal fragment. */ }
+            const prefix = sanitizeSchema.clobberPrefix ?? ''
+            const article = event.currentTarget.closest('.markdown-reader')
+            const target = Array.from(article?.querySelectorAll('[id], [name]') ?? []).find((node) =>
+              [node.id, node.getAttribute('name')].some((id) => id === prefix + fragment)
+            )
+            target?.scrollIntoView({ behavior: 'smooth' })
           } else if (href && /^https?:/i.test(href)) {
             void bridge().system.openExternal(href).catch((error) => onError(errorMessage(error)))
           }
@@ -208,6 +230,7 @@ const MarkdownBody = memo(function MarkdownBody({ projectId, paperId, title, mar
           className={className}
           loading="lazy"
           referrerPolicy="no-referrer"
+          crossOrigin="anonymous"
         />
       )
     }
@@ -281,15 +304,16 @@ export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId,
   const [status, setStatus] = useState('')
   const [statusError, setStatusError] = useState('')
   const reportLinkError = useCallback((message: string) => { setStatus('打开链接失败，请重试。'); setStatusError(message) }, [])
+  const [palette, setPalette] = useReaderPalette()
   const [contextMenu, setContextMenu] = useState<{
-    x: number
-    y: number
+    left: number
+    top: number
     imageSource?: string
+    image?: HTMLImageElement
     text?: string
     range?: Range
   } | null>(null)
 
-  const menuRef = useMenuFocus(Boolean(contextMenu), () => setContextMenu(null))
   useEffect(() => {
     if (composing) return
     const timer = setTimeout(() => setDebouncedQuery(searchQuery), 150)
@@ -427,22 +451,6 @@ export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId,
     registry?.delete(USER_HIGHLIGHT)
   }, [])
 
-  useEffect(() => {
-    if (!contextMenu) return
-    const close = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setContextMenu(null)
-    }
-    const dismiss = (): void => setContextMenu(null)
-    window.addEventListener('keydown', close)
-    window.addEventListener('resize', dismiss)
-    window.addEventListener('scroll', dismiss, true)
-    return () => {
-      window.removeEventListener('keydown', close)
-      window.removeEventListener('resize', dismiss)
-      window.removeEventListener('scroll', dismiss, true)
-    }
-  }, [contextMenu])
-
   const closeSearch = (): void => {
     setSearchOpen(false)
     setSearchQuery('')
@@ -471,13 +479,10 @@ export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId,
     )
     if (!image && (!selectedRange || !selectionInside)) return
     event.preventDefault()
-    const menuWidth = 154
-    const menuHeight = 78
     setContextMenu({
-      x: Math.min(event.clientX, Math.max(8, window.innerWidth - menuWidth - 8)),
-      y: Math.min(event.clientY, Math.max(8, window.innerHeight - menuHeight - 8)),
+      ...pointerMenuPosition(event.clientX, event.clientY, 154, 78),
       ...(image?.dataset.imageSource
-        ? { imageSource: image.dataset.imageSource }
+        ? { imageSource: image.dataset.imageSource, image }
         : { text: selection?.toString() ?? '', range: selectedRange!.cloneRange() })
     })
   }
@@ -513,10 +518,21 @@ export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId,
 
   const copySelectedImage = async (): Promise<void> => {
     const source = contextMenu?.imageSource
+    const image = contextMenu?.image
     setContextMenu(null)
     if (!source) return
     try {
-      await bridge().papers.copyImage(projectId, paperId, source)
+      let png: Uint8Array | undefined
+      if (image && typeof image.decode === 'function') {
+        try {
+          png = await imagePng(image)
+        } catch (error) {
+          // Chromium taints canvases that contain SVG foreignObject content.
+          if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error
+        }
+      }
+      if (png) await bridge().papers.copyImage(projectId, paperId, source, png)
+      else await bridge().papers.copyImage(projectId, paperId, source)
       setStatusError('')
       setStatus('已复制图片')
     } catch (error) {
@@ -558,8 +574,24 @@ export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId,
             onClick={() => setFontSize((value) => Math.min(MAX_READER_FONT_SIZE, value + 1))}
           >A+</button>
         </div>
-        <button ref={searchButtonRef} type="button" className="reader-search-button" onClick={openSearch}>搜索正文</button>
-        {headings.length > 0 && <button ref={tocButtonRef} type="button" aria-expanded={tocOpen} onClick={() => setTocOpen((value) => !value)}>目录</button>}
+        <span className="reader-tool-divider" aria-hidden="true" />
+        <button
+          type="button"
+          className={`reader-palette-toggle ${palette === 'sepia' ? 'active' : ''}`}
+          aria-pressed={palette === 'sepia'}
+          title={palette === 'sepia' ? `当前：${READER_PALETTE_LABELS.sepia}，点击恢复${READER_PALETTE_LABELS.default}` : `切换为${READER_PALETTE_LABELS.sepia}阅读配色`}
+          onClick={() => setPalette(palette === 'sepia' ? 'default' : 'sepia')}
+        >
+          <span className="reader-palette-swatch" aria-hidden="true" />米黄
+        </button>
+        <button ref={searchButtonRef} type="button" className="reader-search-button" onClick={openSearch} title="搜索正文（Ctrl/⌘ + F）">
+          <Icon name="search" size={14} />搜索正文
+        </button>
+        {headings.length > 0 && (
+          <button ref={tocButtonRef} type="button" className="reader-toc-button" aria-expanded={tocOpen} onClick={() => setTocOpen((value) => !value)}>
+            <Icon name="list" size={14} />目录
+          </button>
+        )}
         {tocOpen && <div ref={tocRef} className="reader-toc" role="navigation" aria-label="章节目录" onKeyDown={(event) => {
           if (event.key === 'Escape') { setTocOpen(false); tocButtonRef.current?.focus({ preventScroll: true }) }
         }}>
@@ -606,29 +638,26 @@ export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId,
       >
         <MarkdownBody projectId={projectId} paperId={paperId} title={title} markdown={markdown} onError={reportLinkError} />
       </article>
-      {contextMenu && createPortal(
-        <div className="reader-context-layer" onMouseDown={() => setContextMenu(null)}>
-          <div
-            ref={menuRef}
-            className="reader-context-menu"
-            role="menu"
-            style={{ left: contextMenu.x, top: contextMenu.y }}
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            {contextMenu.imageSource ? (
-              <>
-                <button type="button" role="menuitem" onClick={() => void copySelectedImage()}>复制图片</button>
-                <button type="button" role="menuitem" onClick={() => void openSelectedImage()}>打开大图</button>
-              </>
-            ) : (
-              <>
-                <button type="button" role="menuitem" onClick={() => void copySelectedText()}>复制</button>
-                <button type="button" role="menuitem" onClick={highlightSelectedText} title="仅本次阅读有效，关闭或刷新正文后清除">临时高亮</button>
-              </>
-            )}
-          </div>
-        </div>,
-        document.body
+      {contextMenu && (
+        <PopupMenu
+          className="reader-context-menu"
+          layerClassName="reader-context-layer"
+          label={contextMenu.imageSource ? '图片操作' : '文字操作'}
+          position={contextMenu}
+          onClose={() => setContextMenu(null)}
+        >
+          {contextMenu.imageSource ? (
+            <>
+              <MenuItem onClick={() => void copySelectedImage()}>复制图片</MenuItem>
+              <MenuItem onClick={() => void openSelectedImage()}>打开大图</MenuItem>
+            </>
+          ) : (
+            <>
+              <MenuItem onClick={() => void copySelectedText()}>复制</MenuItem>
+              <MenuItem onClick={highlightSelectedText} title="仅本次阅读有效，关闭或刷新正文后清除">临时高亮</MenuItem>
+            </>
+          )}
+        </PopupMenu>
       )}
     </>
   )

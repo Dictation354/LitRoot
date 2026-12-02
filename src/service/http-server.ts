@@ -1,3 +1,5 @@
+import { pipeline } from 'node:stream/promises'
+import { createInterface } from 'node:readline'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { timingSafeEqual } from 'node:crypto'
 import { z, ZodError } from 'zod'
@@ -61,6 +63,41 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
     throw new LitRootError('invalid_json', '请求 JSON 无效。')
   }
 }
+
+async function readFetchRequest(request: IncomingMessage): Promise<object> {
+  if (request.headers['content-type']?.split(';')[0] !== 'application/x-ndjson') {
+    return await readJson(request) as object
+  }
+  const lines = createInterface({ input: request, crlfDelay: Infinity })
+  let header: z.infer<typeof fetchStreamHeader> | undefined
+  const inputs: string[] = []
+  const refreshPaperIds: string[] = []
+  try {
+    for await (const line of lines) {
+      const value: unknown = JSON.parse(line)
+      if (!header) {
+        header = fetchStreamHeader.parse(value)
+      } else {
+        const row = fetchStreamRow.parse(value)
+        inputs.push(row.input)
+        if (header.refreshBatch) refreshPaperIds.push(z.string().parse(row.refreshPaperId))
+      }
+    }
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new LitRootError('invalid_json', '抓取请求包含无效的 JSON 行。')
+    throw error
+  } finally {
+    lines.close()
+  }
+  return { ...header, inputs, ...(header?.refreshBatch ? { refreshPaperIds } : {}) }
+}
+
+const fetchStreamHeader = z.object({
+  concurrency: z.number().optional(),
+  refreshPaperId: z.string().optional(),
+  refreshBatch: z.boolean().optional()
+})
+const fetchStreamRow = z.object({ input: z.string(), refreshPaperId: z.string().optional() })
 
 function parseSegments(pathname: string): string[] {
   try {
@@ -203,8 +240,8 @@ export class LitRootHttpServer {
         securityHeaders(response)
         response.statusCode = 200
         response.setHeader('Content-Type', asset.contentType)
-        response.setHeader('Content-Length', asset.data.byteLength)
-        response.end(asset.data)
+        response.setHeader('Content-Length', asset.size)
+        await pipeline(asset.body, response)
         return
       }
     }
@@ -236,7 +273,7 @@ export class LitRootHttpServer {
     }
     if (path[2] === 'fetch') {
       if (method === 'POST' && path.length === 3) {
-        const body = createFetchRunRequestSchema.parse({ ...await readJson(request) as object, projectId: selectedProjectId })
+        const body = createFetchRunRequestSchema.parse({ ...await readFetchRequest(request), projectId: selectedProjectId })
         sendJson(response, 202, await this.registry.createFetch(body))
         return
       }
