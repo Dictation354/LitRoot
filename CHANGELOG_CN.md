@@ -13,6 +13,7 @@
 ### 修复
 
 - 修复 Electron 沙箱中本地论文图片的地址编码，支持含非 ASCII 字符的路径。
+- 修复任务刚显示已取消时立即恢复，偶尔提示“抓取任务仍在运行”的问题。
 
 [完整变更](https://github.com/Dictation354/LitRoot/compare/v1.3.3...v1.4.0)
 

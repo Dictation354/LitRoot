@@ -13,6 +13,7 @@
 ### Fixed
 
 - Fixed local paper image URL encoding in the Electron sandbox, including paths with non-ASCII characters.
+- Fixed an intermittent “run active” error when resuming a fetch immediately after cancellation.
 
 [Full changes](https://github.com/Dictation354/LitRoot/compare/v1.3.3...v1.4.0)
 

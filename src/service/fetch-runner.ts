@@ -216,7 +216,10 @@ export class PaperFetchRunner {
 
   async resume(runId: string): Promise<FetchRun> {
     const run = this.requireMutable(runId)
-    if (this.tasks.has(runId)) throw new LitRootError('run_active', '抓取任务仍在运行。', 409)
+    const task = this.tasks.get(runId)
+    if (task && !run.finishedAt) throw new LitRootError('run_active', '抓取任务仍在运行。', 409)
+    // A finished run can be visible while its final manifest write is still pending.
+    if (task) await task
     if (!['interrupted', 'cancelled', 'completed'].includes(run.state)) {
       throw new LitRootError('run_not_resumable', '该任务当前不能恢复。', 409)
     }
