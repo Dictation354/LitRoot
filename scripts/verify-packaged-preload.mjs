@@ -7,23 +7,7 @@ import { runInNewContext } from 'node:vm'
 const workspacePath = join(import.meta.dirname, '..')
 const preloadPath = join(workspacePath, 'out', 'preload', 'index.js')
 const source = await readFile(preloadPath, 'utf8')
-const encodings = []
 let exposedBridge
-
-const sandboxBuffer = {
-  from(value, encoding) {
-    const bytes = Buffer.from(value, encoding)
-    return {
-      toString(outputEncoding) {
-        encodings.push(outputEncoding)
-        if (outputEncoding === 'base64url') {
-          throw new Error('Electron sandbox Buffer does not support base64url')
-        }
-        return bytes.toString(outputEncoding)
-      }
-    }
-  }
-}
 
 const invocations = []
 const ipcRenderer = {
@@ -33,7 +17,8 @@ const ipcRenderer = {
 }
 
 runInNewContext(source, {
-  Buffer: sandboxBuffer,
+  TextEncoder,
+  btoa,
   console,
   require(specifier) {
     assert.equal(specifier, 'electron', `unexpected preload dependency: ${specifier}`)
@@ -65,7 +50,6 @@ assert.deepEqual(
   request,
   'asset payload did not preserve the request'
 )
-assert.deepEqual(encodings, ['base64'], 'packaged preload used a sandbox-incompatible encoding')
 
 await exposedBridge.fetch.cancelItem(request.projectId, 'run_test', 2)
 assert.deepEqual(invocations.at(-1), ['litroot:fetch:cancel-item', request.projectId, 'run_test', 2])

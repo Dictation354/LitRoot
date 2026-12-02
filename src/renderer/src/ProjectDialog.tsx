@@ -2,6 +2,7 @@ import { useModalDialog } from './workspace-hooks'
 import { useEffect, useRef, useState } from 'react'
 import type { DependencyReport, ProjectSummary, RuntimeOption } from '../../shared/contracts'
 import { bridge, errorMessage } from './bridge'
+import { Button, IconButton } from './ui/Button'
 
 interface ProjectDialogProps {
   open: boolean
@@ -72,10 +73,9 @@ export function ProjectDialog({ open, onClose, onAdded }: ProjectDialogProps) {
     <dialog ref={dialogRef} className="modal project-modal" aria-labelledby="connect-title">
         <header className="modal-header">
           <div>
-
             <h2 id="connect-title">连接项目</h2>
           </div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="关闭">×</button>
+          <IconButton icon="x" label="关闭" onClick={onClose} />
         </header>
         <div className="modal-body">
           <label className="field">
@@ -115,14 +115,14 @@ export function ProjectDialog({ open, onClose, onAdded }: ProjectDialogProps) {
                 onChange={(event) => setPath(event.target.value)}
                 placeholder={runtime?.target.kind === 'wsl' ? '/home/me/research/my-project' : '选择本机项目目录'}
               />
-              <button type="button" onClick={async () => {
+              <Button icon="folder" onClick={async () => {
                 if (!runtime) return
                 const request = ++pickRequest.current
                 try {
                   const selected = await bridge().system.pickProjectPath(runtime.target)
                   if (request === pickRequest.current && selected) setPath(selected)
                 } catch (error) { if (request === pickRequest.current) setMessage(errorMessage(error)) }
-              }} disabled={!runtime || loading}>浏览</button>
+              }} disabled={!runtime || loading}>浏览</Button>
             </div>
           </label>
           <label className="field">
@@ -136,15 +136,14 @@ export function ProjectDialog({ open, onClose, onAdded }: ProjectDialogProps) {
           {message && <div className="form-message status-error" role="alert"><p>操作未完成，请检查后重试。</p><details><summary>错误详情</summary>{message}</details></div>}
         </div>
         <footer className="modal-footer">
-          <button type="button" onClick={onClose}>取消</button>
-          <button
-            type="button"
-            className="primary-button"
+          <Button onClick={onClose}>取消</Button>
+          <Button
+            variant="primary"
             disabled={loading || !runtime || !path.trim() || (report !== null && !nodeReady)}
             onClick={() => void add()}
           >
             {loading ? '连接中…' : '连接项目'}
-          </button>
+          </Button>
         </footer>
     </dialog>
   )

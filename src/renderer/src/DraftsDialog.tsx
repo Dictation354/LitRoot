@@ -3,6 +3,8 @@ import type { PaperDetail, ProjectSummary, ServiceEvent } from '../../shared/con
 import { bridge, errorMessage } from './bridge'
 import { MetadataEditor } from './MetadataEditor'
 import { NoteEditor } from './NoteEditor'
+import { Button, IconButton } from './ui/Button'
+import { EmptyState } from './ui/EmptyState'
 import { type useEditorSession, useModalDialog } from './workspace-hooks'
 
 /** Lists unsaved notes and metadata edits across projects and lets the user finish or review them. */
@@ -50,7 +52,7 @@ export function DraftsDialog({
           <span className="eyebrow">草稿</span>
           <h2 id="drafts-title">未保存修改</h2>
         </div>
-        <button type="button" onClick={onClose}>关闭</button>
+        <IconButton icon="x" label="关闭" onClick={onClose} />
       </header>
       <div className="modal-body">
         <nav className="draft-list" aria-label="未保存修改列表">
@@ -76,6 +78,7 @@ export function DraftsDialog({
                 key={draft.key}
                 projectId={draft.projectId}
                 paper={draftPaper}
+                initialMode="edit"
                 onChange={setDraftPaper}
                 onLocatePaper={(paperId) => {
                   onClose()
@@ -86,10 +89,10 @@ export function DraftsDialog({
             : (
               <p className="draft-state">
                 {draftError || '正在载入…'}
-                {draftError && <button type="button" onClick={() => setRetry((value) => value + 1)}>重试</button>}
+                {draftError && <Button size="sm" onClick={() => setRetry((value) => value + 1)}>重试</Button>}
               </p>
             ))}
-        {pending.length === 0 && <p className="draft-state">所有修改都已保存。</p>}
+        {pending.length === 0 && <EmptyState compact art="seedling" title="所有修改都已保存" description="没有待处理的草稿。" role="status" />}
       </div>
     </dialog>
   )

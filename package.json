@@ -13,6 +13,7 @@
     "check:format": "node scripts/check-format.mjs",
     "check:package-boundary": "node scripts/check-package-boundary.mjs",
     "check:source": "node scripts/check-source-hygiene.mjs",
+    "capture:ui": "node scripts/capture-ui.mjs",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "lint": "pnpm run typecheck && pnpm run check:source",

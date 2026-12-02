@@ -6,6 +6,7 @@ import {
   useThemePreference
 } from './appearance'
 import { Icon, type IconName } from './Icon'
+import { SegmentedControl } from './ui/SegmentedControl'
 
 const THEME_ICONS: Record<ThemePreference, IconName> = {
   system: 'monitor',
@@ -20,20 +21,17 @@ export function ThemeSwitcher() {
     ? `${THEME_LABELS.system}（当前${THEME_LABELS[resolved]}）`
     : THEME_LABELS[preference]
   return (
-    <div className="theme-switcher" role="group" aria-label="界面外观" title={`界面外观：${current}（Ctrl/⌘ + Shift + L 切换）`}>
-      {THEME_PREFERENCES.map((option) => (
-        <button
-          type="button"
-          key={option}
-          aria-pressed={preference === option}
-          aria-label={THEME_LABELS[option]}
-          title={THEME_LABELS[option]}
-          className={preference === option ? 'active' : ''}
-          onClick={() => { void setThemePreference(option) }}
-        >
-          <Icon name={THEME_ICONS[option]} size={15} />
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      className="theme-switcher"
+      label="界面外观"
+      title={`界面外观：${current}（Ctrl/⌘ + Shift + L 切换）`}
+      value={preference}
+      onChange={(option) => { void setThemePreference(option) }}
+      options={THEME_PREFERENCES.map((option) => ({
+        value: option,
+        label: THEME_LABELS[option],
+        content: <Icon name={THEME_ICONS[option]} size={14} />
+      }))}
+    />
   )
 }

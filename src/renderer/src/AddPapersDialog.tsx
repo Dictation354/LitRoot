@@ -4,6 +4,8 @@ import type { FetchRun, ProjectSummary, ServiceEvent } from '../../shared/contra
 import { parseBatchInput } from '../../shared/batch-input'
 import { bridge, errorMessage } from './bridge'
 import { FormattedTitle } from './FormattedTitle'
+import { Button, IconButton } from './ui/Button'
+import { EmptyState } from './ui/EmptyState'
 
 interface AddPapersDialogProps {
   open: boolean
@@ -50,6 +52,32 @@ function StageElapsed({ startedAt }: { startedAt: string }) {
 
 const assetLabel = { figure: '正文图', formula: '公式', table: '表格图', supplementary: '补充材料' }
 
+const activeRunStates: ReadonlyArray<FetchRun['state']> = ['queued', 'running', 'cancelling']
+type ItemCounts = Record<'ended' | 'complete' | 'degraded' | 'failed' | 'limited' | 'action_required' | 'not_scheduled' | 'cancelled', number>
+const countTone: Partial<Record<keyof ItemCounts, string>> = {
+  complete: 'success', degraded: 'degraded', limited: 'degraded', failed: 'failed', action_required: 'failed',
+  not_scheduled: 'cancelled', cancelled: 'cancelled'
+}
+
+/** One bar split into success / degraded / failed / cancelled segments; the unfilled rest is still running. */
+function FetchMeter({ counts, total }: { counts: ItemCounts; total: number }) {
+  const segments = [
+    { key: 'success', label: '成功', value: counts.complete },
+    { key: 'degraded', label: '降级', value: counts.degraded + counts.limited },
+    { key: 'failed', label: '失败', value: counts.failed + counts.action_required },
+    { key: 'cancelled', label: '取消', value: counts.cancelled + counts.not_scheduled }
+  ]
+  const rest = Math.max(0, total - segments.reduce((sum, segment) => sum + segment.value, 0))
+  return (
+    <div className="fetch-meter" aria-hidden="true">
+      {segments.map((segment) => segment.value > 0 && (
+        <span key={segment.key} className={`fetch-meter-segment ${segment.key}`} style={{ flexGrow: segment.value }} title={`${segment.label} ${segment.value}`} />
+      ))}
+      {rest > 0 && <span className="fetch-meter-segment rest" style={{ flexGrow: rest }} />}
+    </div>
+  )
+}
+
 export function AddPapersDialog({
   open,
   project,
@@ -69,6 +97,7 @@ export function AddPapersDialog({
   const createRequest = useRef(0)
   const [page, setPage] = useState(0)
   const [pendingAction, setPendingAction] = useState('')
+  const [expanded, setExpanded] = useState(false)
   const actionBusy = useRef(false)
 
   const selectedRun = useMemo(
@@ -94,6 +123,7 @@ export function AddPapersDialog({
   useEffect(() => {
     setSubmitting(false)
     setPendingAction('')
+    setExpanded(false)
     actionBusy.current = false
     return () => { createRequest.current += 1 }
   }, [open, project.id])
@@ -109,8 +139,15 @@ export function AddPapersDialog({
   }, [event, open, project.id])
 
   useEffect(() => setPage(0), [selectedRun?.id])
+  // Compact single-column dialog until there is something to watch: a focused run, an active run,
+  // or a selected run whose items did not all succeed. Once widened it stays wide while open.
+  const autoExpand = Boolean(focusRunId)
+    || runs.some((run) => activeRunStates.includes(run.state))
+    || Boolean(selectedRun?.items.some((item) => item.state !== 'complete'))
+  useEffect(() => { if (open && autoExpand) setExpanded(true) }, [open, autoExpand])
+  const wide = expanded || autoExpand
   const counts = useMemo(() => {
-    const result = { ended: 0, complete: 0, degraded: 0, failed: 0, limited: 0, action_required: 0, not_scheduled: 0, cancelled: 0 }
+    const result: ItemCounts = { ended: 0, complete: 0, degraded: 0, failed: 0, limited: 0, action_required: 0, not_scheduled: 0, cancelled: 0 }
     for (const item of selectedRun?.items ?? []) {
       if (item.stage === 'terminal') result.ended += 1
       if (Object.hasOwn(result, item.state)) result[item.state as keyof typeof result] += 1
@@ -140,6 +177,7 @@ export function AddPapersDialog({
       if (request !== createRequest.current) return
       setRuns((current) => [run, ...current.filter((item) => item.id !== run.id)])
       setSelectedRunId(run.id)
+      setExpanded(true)
       if (!overrideInput && !refresh) setInput('')
     } catch (error) {
       if (request === createRequest.current) setMessage(errorMessage(error))
@@ -171,16 +209,16 @@ export function AddPapersDialog({
   }
 
   return (
-    <dialog ref={dialogRef} className="modal fetch-modal" aria-labelledby="fetch-title">
+    <dialog ref={dialogRef} className={`modal fetch-modal ${wide ? 'is-wide' : 'is-compact'}`} aria-labelledby="fetch-title">
         <header className="modal-header">
           <div>
             <span className="eyebrow">{project.name}</span>
             <h2 id="fetch-title">{refresh?.batch ? '批量刷新文献' : refresh ? '安全刷新文献' : '添加文献'}</h2>
           </div>
-          <button type="button" className="icon-button" onClick={() => {
+          <IconButton icon="x" label="关闭" onClick={() => {
             if (refresh) setInput('')
             onClose()
-          }} aria-label="关闭">×</button>
+          }} />
         </header>
         <div className="fetch-layout">
           <div className="fetch-create">
@@ -189,7 +227,7 @@ export function AddPapersDialog({
               <textarea
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
-                rows={12}
+                rows={wide ? 12 : 8}
                 readOnly={Boolean(refresh)}
                 placeholder={'每行一条\n10.1145/…\nhttps://arxiv.org/abs/…'}
               />
@@ -204,37 +242,49 @@ export function AddPapersDialog({
             {refresh?.batch && refresh.skippedCount > 0 && (
               <p className="form-message">已跳过 {refresh.skippedCount} 篇缺少 DOI 的文献。</p>
             )}
-            <button type="button" className="primary-button full" disabled={submitting || Boolean(pendingAction) || !input.trim()} onClick={() => void create()}>
+            <Button variant="primary" block disabled={submitting || Boolean(pendingAction) || !input.trim()} onClick={() => void create()}>
               {submitting ? '正在创建…' : refresh?.batch ? '开始批量刷新' : refresh ? '开始安全刷新' : '开始添加'}
-            </button>
+            </Button>
             {message && <div className="form-message status-error" role="alert"><p>操作未完成，请检查后重试。</p><details><summary>错误详情</summary>{message}</details></div>}
             {runs.length > 0 && (
-              <label className="field run-select">
-                <span className="field-label">任务记录</span>
-                <select value={selectedRun?.id ?? ''} onChange={(event) => setSelectedRunId(event.target.value)}>
-                  {runs.map((run) => <option value={run.id} key={run.id}>{new Date(run.createdAt).toLocaleString()} · {runLabel[run.state]}</option>)}
-                </select>
-              </label>
+              <div className="run-select-row">
+                <label className="field run-select">
+                  <span className="field-label">任务记录</span>
+                  <select value={selectedRun?.id ?? ''} onChange={(event) => { setSelectedRunId(event.target.value); setExpanded(true) }}>
+                    {runs.map((run) => <option value={run.id} key={run.id}>{new Date(run.createdAt).toLocaleString()} · {runLabel[run.state]}</option>)}
+                  </select>
+                </label>
+                {!wide && <Button onClick={() => setExpanded(true)}>查看进度</Button>}
+              </div>
+            )}
+            {!wide && runs.length === 0 && (
+              <EmptyState
+                compact
+                className="fetch-intro"
+                title="尚无抓取任务"
+                description="每行一条，可混合粘贴 DOI、链接和标题。开始后会逐篇显示抓取进度。"
+              />
             )}
           </div>
-          <div className="fetch-progress">
+          {wide && <div className="fetch-progress">
             {selectedRun ? (
               <>
                 <div className="run-header">
                   <div><span className={`run-state ${selectedRun.state}`}>{runLabel[selectedRun.state]}</span></div>
                   <div className="button-row">
-                    {['queued', 'running', 'cancelling'].includes(selectedRun.state) && (
-                      <button type="button" disabled={submitting || Boolean(pendingAction) || selectedRun.state === 'cancelling'} onClick={() => void runAction('cancel', selectedRun)}>取消整批</button>
+                    {activeRunStates.includes(selectedRun.state) && (
+                      <Button size="sm" disabled={submitting || Boolean(pendingAction) || selectedRun.state === 'cancelling'} onClick={() => void runAction('cancel', selectedRun)}>取消整批</Button>
                     )}
                     {['interrupted', 'cancelled', 'completed'].includes(selectedRun.state) && selectedRun.items.some((item) => ['failed', 'cancelled', 'not_scheduled', 'action_required'].includes(item.state)) && (
-                      <button type="button" disabled={submitting || Boolean(pendingAction)} onClick={() => void runAction('resume', selectedRun)}>继续未完成项</button>
+                      <Button size="sm" variant="primary" disabled={submitting || Boolean(pendingAction)} onClick={() => void runAction('resume', selectedRun)}>继续未完成项</Button>
                     )}
                   </div>
                 </div>
+                <FetchMeter counts={counts} total={selectedRun.items.length} />
                 <p className="fetch-summary" aria-live="polite">
                   已结束 {counts.ended}/{selectedRun.items.length}
                   {(['complete', 'degraded', 'failed', 'limited', 'action_required', 'not_scheduled', 'cancelled'] as const).map((state) => (
-                    counts[state] > 0 && <span key={state}> · {state === 'complete' ? '成功' : stateLabel[state]} {counts[state]}</span>
+                    counts[state] > 0 && <span key={state} className={`fetch-count ${countTone[state] ?? ''}`}> · {state === 'complete' ? '成功' : stateLabel[state]} {counts[state]}</span>
                   ))}
                 </p>
                 {pendingAction && <p role="status">{pendingAction === 'resume' ? '正在继续未完成项…' : '正在取消…'}</p>}
@@ -281,40 +331,40 @@ export function AddPapersDialog({
                       </details>
                       <div className="button-row">
                         {['queued', 'running', 'cancelling'].includes(selectedRun.state) && !['terminal', 'acceptance'].includes(item.stage) && (
-                          <button type="button" disabled={submitting || Boolean(pendingAction) || item.state === 'cancelling'} onClick={() => void runAction('item', selectedRun, item.index)}>
+                          <Button size="sm" disabled={submitting || Boolean(pendingAction) || item.state === 'cancelling'} onClick={() => void runAction('item', selectedRun, item.index)}>
                             {item.state === 'cancelling' || pendingAction === `item:${item.index}` ? '取消中' : '取消此篇'}
-                          </button>
+                          </Button>
                         )}
                         {item.existingPaperId && (
-                          <button type="button" onClick={() => onOpenPaper(item.existingPaperId ?? '')}>打开现有条目</button>
+                          <Button size="sm" onClick={() => onOpenPaper(item.existingPaperId ?? '')}>打开现有条目</Button>
                         )}
                         {item.authCommand && (
-                          <button type="button" onClick={() => void bridge().system.copyText(item.authCommand ?? '').catch((error) => setMessage(errorMessage(error)))}>复制人工命令</button>
+                          <Button size="sm" onClick={() => void bridge().system.copyText(item.authCommand ?? '').catch((error) => setMessage(errorMessage(error)))}>复制人工命令</Button>
                         )}
                         {item.candidates.map((candidate) => (
-                          <button
-                            type="button"
+                          <Button
+                            size="sm"
                             key={`${candidate.doi}-${candidate.url}`}
                             disabled={submitting || Boolean(pendingAction)}
                             onClick={() => void create(candidate.doi ?? candidate.url ?? candidate.title)}
                           >
                             选择：<FormattedTitle>{candidate.title}</FormattedTitle>
-                          </button>
+                          </Button>
                         ))}
                       </div>
                     </li>
                   ))}
                 </ol>
                 {selectedRun.items.length > 50 && <div className="button-row fetch-pagination">
-                  <button type="button" disabled={page === 0} onClick={() => setPage((value) => value - 1)}>上一页</button>
+                  <Button size="sm" variant="ghost" disabled={page === 0} onClick={() => setPage((value) => value - 1)}>上一页</Button>
                   <span>{page + 1} / {Math.ceil(selectedRun.items.length / 50)}</span>
-                  <button type="button" disabled={(page + 1) * 50 >= selectedRun.items.length} onClick={() => setPage((value) => value + 1)}>下一页</button>
+                  <Button size="sm" variant="ghost" disabled={(page + 1) * 50 >= selectedRun.items.length} onClick={() => setPage((value) => value + 1)}>下一页</Button>
                 </div>}
               </>
             ) : (
-              <div className="empty-state compact"><p>尚无抓取任务。</p></div>
+              <EmptyState compact art="inbox" title="尚无抓取任务" description="任务创建后，这里会逐篇显示抓取进度。" role="status" />
             )}
-          </div>
+          </div>}
         </div>
     </dialog>
   )

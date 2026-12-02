@@ -9,10 +9,20 @@ import {
   type ThemeState
 } from '../shared/contracts.js'
 
-/** Window backgrounds painted before the renderer loads; they match `--bg-app` in tokens.css. */
+/** Window backgrounds painted before the renderer loads; they match `--canvas` in tokens.css. */
 export const WINDOW_BACKGROUND: Record<ResolvedTheme, string> = {
-  light: '#eef0ec',
-  dark: '#121513'
+  light: '#f3f2ee',
+  dark: '#121211'
+}
+
+/** Height of the unified top bar (tabs merged into the title bar); matches `--titlebar-h` in shell.css. */
+export const TITLE_BAR_HEIGHT = 44
+
+/** Window Controls Overlay colours for Windows and Linux; they match `--canvas` and `--ink-1`. */
+export function titleBarOverlay(theme: ResolvedTheme): { color: string; symbolColor: string; height: number } {
+  return theme === 'dark'
+    ? { color: WINDOW_BACKGROUND.dark, symbolColor: '#eceae4', height: TITLE_BAR_HEIGHT }
+    : { color: WINDOW_BACKGROUND.light, symbolColor: '#1c1b19', height: TITLE_BAR_HEIGHT }
 }
 
 interface PreferencesFile {

@@ -6,16 +6,20 @@ import type {
 } from '../../shared/contracts'
 import { AddPapersDialog } from './AddPapersDialog'
 import { type FeedScope, useFeeds, useProjects, useServiceEvents } from './app-hooks'
-import { useReaderPalette, useThemeShortcut } from './appearance'
+import { cycleThemePreference, useReaderPalette, useThemeShortcut } from './appearance'
 import { BrandMark } from './BrandMark'
 import { bridge, errorMessage } from './bridge'
+import { CommandPalette, type PaletteAction } from './CommandPalette'
 import { DraftsDialog } from './DraftsDialog'
 import { ReaderErrorBoundary } from './ErrorBoundary'
 import { AddFeedDialog, FeedInbox } from './FeedInbox'
 import { MarkdownReader } from './MarkdownReader'
+import { PaperTitleHeader } from './PaperTitleHeader'
 import { ProjectDialog } from './ProjectDialog'
 import { FEED_MENU_SIZE, FeedMenu, PROJECT_MENU_SIZE, ProjectMenu } from './SidebarMenus'
+import { Button } from './ui/Button'
 import { ConfirmProvider, useConfirm } from './ui/ConfirmDialog'
+import { EmptyState, Illustration } from './ui/EmptyState'
 import { anchoredMenuPosition, type MenuPosition } from './ui/Menu'
 import { ToastProvider, useToast } from './ui/Toast'
 import { type InspectorTab, WorkspaceInspector } from './WorkspaceInspector'
@@ -31,12 +35,19 @@ import {
 } from './workspace-hooks'
 import {
   LibraryWorkspace,
-  PaperTitleHeader,
+  MOD_KEY,
   ProjectSidebar,
   ReaderWorkspace,
   SidebarResizer,
-  WorkspaceTabBar
+  WorkspaceTabBar,
+  WorkspaceTopBar
 } from './workspace-components'
+
+/** Set by the main process when the window draws its own title bar ('mac' or 'overlay'). */
+const TITLE_BAR = (() => {
+  const value = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('titlebar')
+  return value === 'mac' || value === 'overlay' ? value : undefined
+})()
 
 interface RefreshTarget {
   targets: Array<{ paperId: string; query: string }>
@@ -80,22 +91,25 @@ function ReaderWindow({ projectId, paperId }: { projectId: string; paperId: stri
         <div className="empty-state">
           <BrandMark size={44} className={loading && !message ? 'pulsing' : ''} />
           <h2>{message ? '载入失败' : loading ? '正在载入文献…' : '文献不存在'}</h2>
-          {!loading || message ? <button type="button" onClick={retry}>重试</button> : null}
+          {!loading || message ? <Button onClick={retry}>重试</Button> : null}
           {message && <details><summary>错误详情</summary>{message}</details>}
         </div>
       </div>
     )
   }
+  const openExternal = (url: string): void => {
+    void bridge().system.openExternal(url).catch((error) => toast.error(errorMessage(error)))
+  }
   return (
     <main className="reader-window" data-reader-palette={palette}>
-      <PaperTitleHeader
-        paper={paper}
-        doiPrefix="DOI "
-        sourceLabel="在线查看"
-        onOpenExternal={(url) => { void bridge().system.openExternal(url).catch((error) => toast.error(errorMessage(error))) }}
-      />
       <ReaderErrorBoundary key={`${projectId}:${paper.id}`}>
-        <MarkdownReader projectId={projectId} paperId={paper.id} title={paper.title} markdown={paper.markdown} />
+        <MarkdownReader
+          projectId={projectId}
+          paperId={paper.id}
+          title={paper.title}
+          markdown={paper.markdown}
+          header={<PaperTitleHeader paper={paper} onOpenExternal={openExternal} />}
+        />
       </ReaderErrorBoundary>
     </main>
   )
@@ -126,6 +140,7 @@ function WorkspaceApp() {
   const [refreshTarget, setRefreshTarget] = useState<RefreshTarget | null>(null)
   const [projectMenu, setProjectMenu] = useState<{ project: ProjectSummary; position: MenuPosition } | null>(null)
   const [feedMenu, setFeedMenu] = useState<{ feed: FeedSubscription; position: MenuPosition } | null>(null)
+  const [paletteOpen, setPaletteOpen] = useState(false)
 
   const selectedProject = useMemo(
     () => projects.find((project) => project.id === projectId) ?? null,
@@ -146,7 +161,29 @@ function WorkspaceApp() {
   })
   const pane = usePaneLayout(tabs.activePaperTab?.key ?? null)
   const { openTabs, activeTabKey, activePaperTab, activePaper, loadingDetail, readerPanelRef, activateTab, openPaper, closeTab } = tabs
-  const { appShellRef, sidebarWidth, inspectorWidth, beginResize, resizeWithKeyboard } = pane
+  const {
+    appShellRef, sidebarWidth, inspectorWidth, sidebarOpen, inspectorOpen,
+    toggleSidebar, toggleInspector, beginResize, resizeWithKeyboard
+  } = pane
+
+  // Ctrl/⌘ + K command palette, + B sidebar, + I inspector.
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
+      const key = event.key.toLowerCase()
+      if (key === 'k') {
+        if (document.querySelector('dialog[open]:not(.command-palette)')) return
+        event.preventDefault()
+        setPaletteOpen((value) => !value)
+        return
+      }
+      if (document.querySelector('dialog[open]')) return
+      if (key === 'b') { event.preventDefault(); toggleSidebar() }
+      if (key === 'i') { event.preventDefault(); toggleInspector() }
+    }
+    window.addEventListener('keydown', keydown)
+    return () => window.removeEventListener('keydown', keydown)
+  })
 
   useEffect(() => {
     const prevent = (event: BeforeUnloadEvent): void => {
@@ -290,6 +327,29 @@ function WorkspaceApp() {
     )
   }
 
+  const paletteActions: PaletteAction[] = [
+    ...(selectedProject && selectedProject.status !== 'error' ? [{
+      id: 'add-paper', label: '添加文献', icon: 'add' as const, keywords: 'fetch doi add paper 抓取',
+      run: () => { setRefreshTarget(null); setFeedScope(null); tabs.activateLibrary(); setFetchDialog(true) }
+    }, {
+      id: 'library', label: '回到文献库', icon: 'library' as const, keywords: 'library home',
+      run: () => { setFeedScope(null); tabs.activateLibrary() }
+    }] : []),
+    { id: 'recent', label: '打开期刊雷达', icon: 'inbox', keywords: 'feed radar journal 最近文献', run: () => selectFeed('recent') },
+    { id: 'connect', label: '连接项目…', icon: 'folder', keywords: 'connect project open folder', run: () => setProjectDialog(true) },
+    { id: 'add-feed', label: '添加期刊…', icon: 'book', keywords: 'add journal feed issn', run: () => setFeedDialog(true) },
+    { id: 'sidebar', label: sidebarOpen ? '收起侧栏' : '展开侧栏', icon: 'panel-left', keywords: 'sidebar toggle', shortcut: [MOD_KEY, 'B'], run: toggleSidebar },
+    ...(activePaperTab ? [{
+      id: 'inspector', label: inspectorOpen ? '收起详情栏' : '展开详情栏', icon: 'panel-right' as const, keywords: 'inspector details metadata notes',
+      shortcut: [MOD_KEY, 'I'], run: toggleInspector
+    }] : []),
+    { id: 'theme', label: '切换界面外观', icon: 'moon', keywords: 'theme dark light appearance 深色 浅色', shortcut: [MOD_KEY, 'Shift', 'L'], run: cycleThemePreference },
+    ...(editors.pending().length ? [{
+      id: 'drafts', label: `查看未保存修改（${editors.pending().length}）`, icon: 'edit' as const, keywords: 'drafts unsaved',
+      run: () => { setDraftKey(editors.pending()[0]!.key); setDraftsOpen(true) }
+    }] : [])
+  ]
+
   const renderInspector = (project: ProjectSummary, paper: PaperDetail | null) => (
     <WorkspaceInspector
       project={project}
@@ -307,47 +367,64 @@ function WorkspaceApp() {
     <EditorSessionContext.Provider value={editors}>
       <div
         className="app-shell"
+        data-titlebar={TITLE_BAR}
+        data-sidebar={sidebarOpen ? 'open' : 'closed'}
         inert={removingProject}
         aria-busy={removingProject}
         ref={appShellRef}
-        style={{ gridTemplateColumns: `${sidebarWidth}px ${RESIZER_WIDTH}px minmax(0, 1fr)` }}
+        style={{ gridTemplateColumns: sidebarOpen ? `${sidebarWidth}px ${RESIZER_WIDTH}px minmax(0, 1fr)` : 'minmax(0, 1fr)' }}
       >
-        <ProjectSidebar
-          projects={projects}
-          feeds={feeds}
-          projectId={projectId}
-          feedScope={feedScope}
-          activeProjectMenuId={projectMenu?.project.id ?? null}
-          onAddFeed={() => setFeedDialog(true)}
-          onSelectFeed={selectFeed}
-          onOpenFeedMenu={(feed, button) => setFeedMenu({
-            feed,
-            position: anchoredMenuPosition(button, FEED_MENU_SIZE.width, FEED_MENU_SIZE.height)
-          })}
-          onSelectProject={selectProject}
-          onOpenProjectMenu={(project, button) => setProjectMenu({
-            project,
-            position: anchoredMenuPosition(button, PROJECT_MENU_SIZE.width, PROJECT_MENU_SIZE.height)
-          })}
-          onConnectProject={() => setProjectDialog(true)}
-        />
-        <SidebarResizer
-          width={sidebarWidth}
-          onPointerDown={(event) => beginResize(event, 'sidebar')}
-          onKeyDown={(event) => resizeWithKeyboard(event, 'sidebar')}
-        />
+        {sidebarOpen && (
+          <>
+            <ProjectSidebar
+              projects={projects}
+              feeds={feeds}
+              projectId={projectId}
+              feedScope={feedScope}
+              activeProjectMenuId={projectMenu?.project.id ?? null}
+              density={library.preferences.density}
+              onDensityChange={(density) => library.setPreferences((current) => ({ ...current, density }))}
+              onCollapse={toggleSidebar}
+              onOpenCommandPalette={() => setPaletteOpen(true)}
+              onAddFeed={() => setFeedDialog(true)}
+              onSelectFeed={selectFeed}
+              onOpenFeedMenu={(feed, button) => setFeedMenu({
+                feed,
+                position: anchoredMenuPosition(button, FEED_MENU_SIZE.width, FEED_MENU_SIZE.height)
+              })}
+              onSelectProject={selectProject}
+              onOpenProjectMenu={(project, button) => setProjectMenu({
+                project,
+                position: anchoredMenuPosition(button, PROJECT_MENU_SIZE.width, PROJECT_MENU_SIZE.height)
+              })}
+              onConnectProject={() => setProjectDialog(true)}
+            />
+            <SidebarResizer
+              width={sidebarWidth}
+              onPointerDown={(event) => beginResize(event, 'sidebar')}
+              onKeyDown={(event) => resizeWithKeyboard(event, 'sidebar')}
+            />
+          </>
+        )}
         <div className="workspace-shell">
-          <WorkspaceTabBar
-            tabs={openTabs}
-            activeKey={activeTabKey}
-            feedActive={Boolean(feedScope)}
-            onActivate={activateTab}
-            onClose={closeTab}
-            onHome={() => {
-              activateTab(LIBRARY_TAB_KEY)
-              if (feedScope && projectId) setFeedScope(null)
-            }}
-          />
+          <WorkspaceTopBar
+            sidebarOpen={sidebarOpen}
+            onExpandSidebar={toggleSidebar}
+            onOpenCommandPalette={() => setPaletteOpen(true)}
+          >
+            <WorkspaceTabBar
+              tabs={openTabs}
+              activeKey={activeTabKey}
+              feedActive={Boolean(feedScope)}
+              onActivate={activateTab}
+              onClose={closeTab}
+              onMove={tabs.moveTab}
+              onHome={() => {
+                activateTab(LIBRARY_TAB_KEY)
+                if (feedScope && projectId) setFeedScope(null)
+              }}
+            />
+          </WorkspaceTopBar>
 
           <main className="workspace-content">
             {feedScope ? (
@@ -364,20 +441,42 @@ function WorkspaceApp() {
               />
             ) : !selectedProject ? (
               <section className="welcome">
-                <BrandMark size={76} className="hero" />
+                <BrandMark size={56} className="hero" />
                 <h1>让项目目录成为<br />文献事实来源。</h1>
-                <p>连接项目后，文献会以可搜索、可配置的表格展示，并可在多个阅读标签间切换。</p>
-                <button type="button" className="primary-button hero-button" onClick={() => setProjectDialog(true)}>连接第一个项目</button>
+                <p>LitRoot 直接读写项目文件夹里的 Markdown 文献，不另建数据库。</p>
+                <ol className="welcome-steps">
+                  <li>
+                    <Illustration name="seedling" size={72} />
+                    <strong><span>1</span>连接目录</strong>
+                    <p>选择一个项目文件夹，本机或 WSL 均可。</p>
+                  </li>
+                  <li>
+                    <Illustration name="shelf" size={72} />
+                    <strong><span>2</span>抓取文献</strong>
+                    <p>输入 DOI、URL 或标题，由 paper-fetch 抓取全文并归档。</p>
+                  </li>
+                  <li>
+                    <Illustration name="reader" size={72} />
+                    <strong><span>3</span>阅读与笔记</strong>
+                    <p>多标签阅读，在详情栏记录论文与项目笔记。</p>
+                  </li>
+                </ol>
+                <Button variant="primary" size="lg" className="hero-button" icon="folder" onClick={() => setProjectDialog(true)}>连接第一个项目</Button>
               </section>
             ) : selectedProject.status === 'error' ? (
               <section className="welcome error-welcome">
-                <span className="eyebrow">连接错误</span>
-                <h1>{selectedProject.name}</h1>
-                <p>{selectedProject.error}</p>
-                <div className="button-row welcome-actions">
-                  <button type="button" onClick={() => void scanProject(selectedProject.id)}>重新扫描</button>
-                  <button type="button" onClick={() => setProjectDialog(true)}>连接其他项目</button>
-                </div>
+                <EmptyState
+                  art="search"
+                  role="alert"
+                  title={`无法连接“${selectedProject.name}”`}
+                  description={selectedProject.error}
+                  actions={(
+                    <>
+                      <Button variant="primary" icon="refresh" onClick={() => void scanProject(selectedProject.id)}>重新扫描</Button>
+                      <Button onClick={() => setProjectDialog(true)}>连接其他项目</Button>
+                    </>
+                  )}
+                />
               </section>
             ) : activePaperTab ? (
               <ReaderWorkspace
@@ -391,8 +490,16 @@ function WorkspaceApp() {
                 onRetry={tabs.retryDetail}
                 onBack={tabs.activateLibrary}
                 inspectorWidth={inspectorWidth}
+                inspectorOpen={inspectorOpen}
+                onToggleInspector={toggleInspector}
                 inspector={renderInspector(selectedProject, activePaper)}
                 onOpenExternal={(url) => { void bridge().system.openExternal(url).catch((error) => reportError(errorMessage(error))) }}
+                onOpenWindow={(paper) => {
+                  void bridge().papers.openWindow(selectedProject.id, paper.id).catch((error) => reportError(errorMessage(error)))
+                }}
+                onReveal={(paper) => {
+                  void bridge().papers.reveal(selectedProject.id, paper.id).catch((error) => reportError(errorMessage(error)))
+                }}
                 onRefresh={(paper) => openFetchDialog({
                   targets: [{ paperId: paper.id, query: paper.doi || paper.url || paper.title }],
                   batch: false,
@@ -492,6 +599,20 @@ function WorkspaceApp() {
           />
         )}
 
+        <CommandPalette
+          open={paletteOpen}
+          projectId={selectedProject?.status === 'error' ? '' : projectId}
+          projects={projects}
+          feeds={feeds}
+          actions={paletteActions}
+          onOpenPaper={(paper, ownerProjectId) => {
+            setFeedScope(null)
+            openPaper(paper, ownerProjectId)
+          }}
+          onSelectProject={selectProject}
+          onSelectFeed={selectFeed}
+          onClose={() => setPaletteOpen(false)}
+        />
         <ProjectDialog
           open={projectDialog}
           onClose={() => setProjectDialog(false)}

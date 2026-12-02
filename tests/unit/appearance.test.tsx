@@ -94,20 +94,38 @@ describe('reader palette', () => {
     )
   }
 
-  it('toggles 米黄护眼 independently of the theme, persists it and syncs across windows', async () => {
+  it('switches 纸白 / 米黄 / 夜读 independently of the theme, persists them and syncs across windows', async () => {
     window.litroot = transportFor({} as LitRootBridge)
     await act(async () => root.render(<ReaderHarness />))
     const panel = () => container.querySelector<HTMLElement>('.reader-panel')!
-    const toggle = container.querySelector<HTMLButtonElement>('.reader-palette-toggle')!
+    const option = (palette: string) => container.querySelector<HTMLButtonElement>(`[data-palette="${palette}"]`)!
+    const group = container.querySelector('[role="group"][aria-label="阅读配色"]')!
+    expect([...group.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))).toEqual(['纸白', '米黄', '夜读'])
     expect(panel().dataset.readerPalette).toBe('default')
-    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(option('sepia').getAttribute('aria-pressed')).toBe('false')
 
-    await act(async () => toggle.click())
+    await act(async () => option('sepia').click())
     expect(panel().dataset.readerPalette).toBe('sepia')
-    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(option('sepia').getAttribute('aria-pressed')).toBe('true')
     expect(window.localStorage.getItem(READER_PALETTE_KEY)).toBe('sepia')
 
-    // A reader window elsewhere switched back.
+    await act(async () => option('night').click())
+    expect(panel().dataset.readerPalette).toBe('night')
+    expect(option('sepia').getAttribute('aria-pressed')).toBe('false')
+    expect(option('night').getAttribute('aria-pressed')).toBe('true')
+    expect(window.localStorage.getItem(READER_PALETTE_KEY)).toBe('night')
+
+    // Choosing the active palette again returns to following the app theme.
+    expect(option('night').title).toContain('恢复跟随主题')
+    await act(async () => option('night').click())
+    expect(panel().dataset.readerPalette).toBe('default')
+    expect(window.localStorage.getItem(READER_PALETTE_KEY)).toBeNull()
+
+    // A reader window elsewhere chose 纸白, then switched back.
+    window.localStorage.setItem(READER_PALETTE_KEY, 'paper')
+    await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: READER_PALETTE_KEY })) })
+    expect(panel().dataset.readerPalette).toBe('paper')
+    expect(option('paper').getAttribute('aria-pressed')).toBe('true')
     window.localStorage.removeItem(READER_PALETTE_KEY)
     await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: READER_PALETTE_KEY })) })
     expect(panel().dataset.readerPalette).toBe('default')

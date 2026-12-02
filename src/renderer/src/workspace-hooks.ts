@@ -27,6 +27,10 @@ export const RESIZER_WIDTH = 5
 export const PROJECT_STORAGE_KEY = 'litroot.current-project'
 const SIDEBAR_WIDTH_KEY = 'litroot.sidebar-width'
 const INSPECTOR_WIDTH_KEY = 'litroot.inspector-width'
+const SIDEBAR_OPEN_KEY = 'litroot.sidebar-open'
+const INSPECTOR_OPEN_KEY = 'litroot.inspector-open'
+/** Below this window width the inspector starts collapsed unless the user opened it before. */
+export const INSPECTOR_AUTO_OPEN_WIDTH = 1280
 const DEFAULT_SIDEBAR_WIDTH = 236
 const DEFAULT_INSPECTOR_WIDTH = 340
 
@@ -337,6 +341,18 @@ export function useWorkspaceTabs({
     }
   }
 
+  const moveTab = (key: string, targetKey: string): void => {
+    setOpenTabs((current) => {
+      const from = current.findIndex((tab) => tab.key === key)
+      const to = current.findIndex((tab) => tab.key === targetKey)
+      if (from < 0 || to < 0 || from === to) return current
+      const next = [...current]
+      const [moved] = next.splice(from, 1)
+      next.splice(to, 0, moved!)
+      return next
+    })
+  }
+
   const updatePaper = (next: PaperDetail): void => {
     setReaderState((current) => current?.paper.id === next.id
       ? { ...current, paper: next }
@@ -370,6 +386,7 @@ export function useWorkspaceTabs({
     activateLibrary: () => setActiveTabKey(LIBRARY_TAB_KEY),
     openPaper,
     closeTab,
+    moveTab,
     updatePaper,
     removeProjectTabs
   }
@@ -394,8 +411,43 @@ function saveStoredWidth(key: string, value: number): void {
   }
 }
 
+function loadStoredFlag(key: string, fallback: () => boolean): boolean {
+  try {
+    const value = window.localStorage.getItem(key)
+    return value === '1' ? true : value === '0' ? false : fallback()
+  } catch {
+    return fallback()
+  }
+}
+
+function saveStoredFlag(key: string, value: boolean): void {
+  try {
+    window.localStorage.setItem(key, value ? '1' : '0')
+  } catch {
+    // Panels still toggle for this session when browser preferences are unavailable.
+  }
+}
+
+/** A boolean UI preference persisted in localStorage (collapsible sections, panels). */
+export function useStoredFlag(key: string, fallback: boolean | (() => boolean)) {
+  const [value, setValue] = useState(() => loadStoredFlag(key, typeof fallback === 'function' ? fallback : () => fallback))
+  const update = (next: boolean | ((current: boolean) => boolean)): void => {
+    setValue((current) => {
+      const resolved = typeof next === 'function' ? next(current) : next
+      saveStoredFlag(key, resolved)
+      return resolved
+    })
+  }
+  return [value, update] as const
+}
+
 export function usePaneLayout(inspectorKey: string | null) {
-  const hasInspector = inspectorKey !== null
+  const [sidebarOpen, setSidebarOpen] = useStoredFlag(SIDEBAR_OPEN_KEY, true)
+  const [inspectorOpen, setInspectorOpen] = useStoredFlag(
+    INSPECTOR_OPEN_KEY,
+    () => window.innerWidth >= INSPECTOR_AUTO_OPEN_WIDTH
+  )
+  const hasInspector = inspectorKey !== null && inspectorOpen
   const [sidebarWidth, setSidebarWidth] = useState(() => loadStoredWidth(
     SIDEBAR_WIDTH_KEY,
     DEFAULT_SIDEBAR_WIDTH,
@@ -424,14 +476,14 @@ export function usePaneLayout(inspectorKey: string | null) {
   }, [])
   let fittedSidebar = sidebarWidth
   let fittedInspector = inspectorWidth
-  let overflow = fittedSidebar + MIN_MAIN_WIDTH + RESIZER_WIDTH
+  let overflow = (sidebarOpen ? fittedSidebar + RESIZER_WIDTH : 0) + MIN_MAIN_WIDTH
     + (hasInspector ? fittedInspector + RESIZER_WIDTH : 0) - availableWidth
   if (hasInspector && overflow > 0) {
     const reduction = Math.min(overflow, fittedInspector - MIN_INSPECTOR_WIDTH)
     fittedInspector -= reduction
     overflow -= reduction
   }
-  if (overflow > 0) fittedSidebar = Math.max(MIN_SIDEBAR_WIDTH, fittedSidebar - overflow)
+  if (sidebarOpen && overflow > 0) fittedSidebar = Math.max(MIN_SIDEBAR_WIDTH, fittedSidebar - overflow)
 
   const appWidth = (): number => appShellRef.current?.clientWidth || window.innerWidth
   const clampSidebar = (value: number, currentInspector = fittedInspector): number => {
@@ -444,7 +496,7 @@ export function usePaneLayout(inspectorKey: string | null) {
     ))
   }
   const clampInspector = (value: number, currentSidebar = fittedSidebar): number => {
-    const dynamicMaximum = appWidth() - currentSidebar - MIN_MAIN_WIDTH - RESIZER_WIDTH * 2
+    const dynamicMaximum = appWidth() - (sidebarOpen ? currentSidebar + RESIZER_WIDTH : 0) - MIN_MAIN_WIDTH - RESIZER_WIDTH
     return Math.round(Math.min(
       MAX_INSPECTOR_WIDTH,
       Math.max(MIN_INSPECTOR_WIDTH, dynamicMaximum),
@@ -494,6 +546,10 @@ export function usePaneLayout(inspectorKey: string | null) {
     appShellRef,
     sidebarWidth: fittedSidebar,
     inspectorWidth: fittedInspector,
+    sidebarOpen,
+    inspectorOpen,
+    toggleSidebar: () => setSidebarOpen((value) => !value),
+    toggleInspector: () => setInspectorOpen((value) => !value),
     beginResize,
     resizeWithKeyboard
   }

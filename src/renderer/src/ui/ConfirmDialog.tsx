@@ -9,6 +9,7 @@ import {
   useState
 } from 'react'
 import { Icon } from '../Icon'
+import { Button } from './Button'
 import { useModalDialog } from '../workspace-hooks'
 
 export interface ConfirmOptions {
@@ -50,14 +51,10 @@ function ConfirmDialog({ request, onSettle }: { request: PendingConfirm; onSettl
         </div>
       </div>
       <footer className="modal-footer">
-        <button type="button" onClick={() => onSettle(false)}>{options.cancelLabel ?? '取消'}</button>
-        <button
-          type="button"
-          className={options.danger ? 'danger-button' : 'primary-button'}
-          onClick={() => onSettle(true)}
-        >
+        <Button onClick={() => onSettle(false)}>{options.cancelLabel ?? '取消'}</Button>
+        <Button variant={options.danger ? 'danger' : 'primary'} onClick={() => onSettle(true)}>
           {options.confirmLabel ?? '确定'}
-        </button>
+        </Button>
       </footer>
     </dialog>
   )

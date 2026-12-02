@@ -23,8 +23,12 @@ export interface LibraryColumnPreference {
   width: number
 }
 
+/** 舒适: two-line rows with authors under the title. 紧凑: one-line spreadsheet rows. */
+export type LibraryDensity = 'comfortable' | 'compact'
+
 export interface LibraryPreferences {
   version: 1
+  density: LibraryDensity
   columns: LibraryColumnPreference[]
   sortBy: PaperSortField
   sortDirection: SortDirection
@@ -45,7 +49,7 @@ const COLUMN_DEFAULTS: Record<LibraryColumnKey, { visible: boolean; width: numbe
   doi: { visible: false, width: 190 },
   source: { visible: false, width: 140 },
   addedAt: { visible: true, width: 150 },
-  lastOpenedAt: { visible: true, width: 150 },
+  lastOpenedAt: { visible: false, width: 150 },
   modifiedAt: { visible: false, width: 150 }
 }
 
@@ -64,6 +68,7 @@ const SORT_FIELDS = new Set<PaperSortField>([
 export function defaultLibraryPreferences(): LibraryPreferences {
   return {
     version: 1,
+    density: 'comfortable',
     columns: LIBRARY_COLUMN_KEYS.map((key) => ({ key, ...COLUMN_DEFAULTS[key] })),
     sortBy: 'title',
     sortDirection: 'asc',
@@ -113,6 +118,7 @@ export function normalizeLibraryPreferences(value: unknown): LibraryPreferences 
 
   return {
     version: 1,
+    density: candidate.density === 'compact' ? 'compact' : 'comfortable',
     columns,
     sortBy: SORT_FIELDS.has(candidate.sortBy as PaperSortField)
       ? candidate.sortBy as PaperSortField
@@ -142,6 +148,17 @@ export function saveLibraryPreferences(
   } catch {
     // The library remains usable when browser preferences are unavailable.
   }
+}
+
+/**
+ * Columns actually drawn as table tracks. In the comfortable density the authors move under the title,
+ * so their own column is omitted (the preference is kept for the compact density).
+ */
+export function displayedLibraryColumns(preferences: LibraryPreferences): LibraryColumnPreference[] {
+  const visible = preferences.columns.filter((column) => column.visible)
+  if (preferences.density !== 'comfortable') return visible
+  const withoutAuthors = visible.filter((column) => column.key !== 'authors')
+  return withoutAuthors.length > 0 ? withoutAuthors : visible
 }
 
 export function reorderLibraryColumns(

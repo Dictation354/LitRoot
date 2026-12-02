@@ -2,21 +2,21 @@
   /* ---- Modal shell ------------------------------------------------------------------------ */
   .modal {
     padding: 0;
-    color: var(--text-1);
+    color: var(--ink-1);
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
-    width: min(720px, 95vw);
+    width: min(680px, 95vw);
     max-height: min(850px, 92vh);
-    border: 1px solid var(--border);
+    border: 0;
     border-radius: var(--radius-lg);
-    background: var(--surface-paper);
-    box-shadow: var(--shadow-lg);
+    background: var(--raised);
+    box-shadow: var(--shadow-modal);
     overflow: hidden;
   }
   .modal:not([open]) { display: none; }
   .modal[open] { animation: modal-in var(--duration) var(--ease); }
-  .modal::backdrop { background: var(--overlay); backdrop-filter: blur(4px); animation: fade-in var(--duration) var(--ease); }
-  .modal summary { font-size: 13px; }
+  .modal::backdrop { background: var(--overlay); backdrop-filter: blur(3px); animation: fade-in var(--duration) var(--ease); }
+  .modal summary { font-size: var(--fs-md); }
   .modal details { overflow-wrap: anywhere; }
   @keyframes modal-in { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: none; } }
   @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -24,102 +24,188 @@
   .modal-header {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-2);
     align-items: center;
     justify-content: space-between;
-    padding: 18px 24px;
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-5) var(--space-6) var(--space-4);
+    border-bottom: 1px solid var(--rule);
   }
-  .modal-header h2 { margin: 4px 0 0; font-family: var(--font-serif); font-size: 24px; font-weight: 500; letter-spacing: -.2px; }
-  .modal-body { overflow: auto; padding: 22px 24px; display: flex; flex-direction: column; gap: 17px; }
+  .modal-header h2 {
+    margin: 2px 0 0;
+    font-family: var(--font-serif);
+    font-size: var(--fs-2xl);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -.01em;
+    font-variation-settings: "opsz" 28;
+  }
+  .modal-body { overflow: auto; padding: var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
   .modal-footer {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 8px;
-    padding: 13px 24px;
-    border-top: 1px solid var(--border);
-    background: var(--surface-sunken);
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-6) var(--space-4);
+    border-top: 1px solid var(--rule);
   }
+  .modal-footer .btn { min-width: 84px; }
 
   /* ---- Confirm dialog --------------------------------------------------------------------- */
   .confirm-modal { width: min(440px, 92vw); grid-template-rows: minmax(0, 1fr) auto; }
-  .confirm-content { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; padding: 22px 24px 20px; }
+  .confirm-content { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4); padding: var(--space-6) var(--space-6) var(--space-5); }
   .confirm-icon {
     width: 36px;
     height: 36px;
     display: grid;
     place-items: center;
     border-radius: 50%;
-    color: var(--accent-text);
-    background: var(--accent-soft);
+    color: var(--accent-ink);
+    background: var(--accent-wash);
   }
-  .confirm-modal.danger .confirm-icon { color: var(--danger); background: var(--danger-soft); }
-  .confirm-content h2 { margin: 5px 0 6px; font-family: var(--font-serif); font-size: 18px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
-  .confirm-message { color: var(--text-2); font-size: 13px; line-height: 1.6; }
-  .confirm-modal .modal-footer button { min-width: 84px; }
+  .confirm-modal.danger .confirm-icon { color: var(--danger); background: var(--danger-wash); }
+  .confirm-content h2 {
+    margin: 6px 0 var(--space-2);
+    font-family: var(--font-serif);
+    font-size: var(--fs-xl);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .confirm-message { color: var(--ink-2); font-size: var(--fs-md); line-height: 1.6; }
+  .confirm-modal .modal-footer { padding-top: 0; border-top: 0; }
 
   /* ---- Drafts dialog ---------------------------------------------------------------------- */
-  .drafts-modal { height: min(760px, 92vh); grid-template-rows: auto minmax(0, 1fr); }
+  .drafts-modal { width: min(720px, 95vw); height: min(760px, 92vh); grid-template-rows: auto minmax(0, 1fr); }
   .drafts-modal .note-editor { flex: 1; }
-  .draft-list { display: flex; flex-wrap: wrap; gap: 6px; }
-  .draft-list button { display: grid; gap: 1px; max-width: 260px; padding: 7px 10px; text-align: left; }
-  .draft-list button small { color: var(--text-3); font-size: 11px; }
+  .drafts-modal .empty-state { min-height: 200px; }
+  .draft-list { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .draft-list button {
+    display: grid;
+    gap: 1px;
+    max-width: 260px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+    background: var(--raised);
+    text-align: left;
+    transition: border-color var(--duration-fast) var(--ease), background-color var(--duration-fast) var(--ease);
+  }
+  .draft-list button:hover:not(:disabled) { border-color: var(--rule-strong); }
+  .draft-list button small { color: var(--ink-3); font-size: var(--fs-xs); }
   .draft-list button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .draft-list button em { color: var(--accent-text); font-size: 11px; font-style: normal; }
-  .draft-list button.active { border-color: var(--accent); background: var(--accent-soft); }
-  .draft-state { display: flex; align-items: center; gap: 8px; color: var(--text-3); }
+  .draft-list button em { color: var(--accent-ink); font-size: var(--fs-xs); font-style: normal; }
+  .draft-list button.active { border-color: var(--accent); background: var(--accent-tint); }
+  .draft-state { display: flex; align-items: center; gap: var(--space-2); color: var(--ink-3); }
 
-  /* ---- Project dialog diagnostics --------------------------------------------------------- */
-  .diagnostic-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  .diagnostic { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); min-width: 0; }
-  .diagnostic > div { display: flex; justify-content: space-between; font-size: 12px; }
-  .diagnostic > div span { color: var(--accent-text); }
-  .diagnostic.failed { border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
+  /* ---- Project dialog --------------------------------------------------------------------- */
+  .project-modal { width: min(560px, 95vw); }
+  .diagnostic-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); }
+  .diagnostic { padding: 10px var(--space-3); border: 1px solid var(--rule); border-radius: var(--radius-md); background: var(--surface); min-width: 0; }
+  .diagnostic > div { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--fs-sm); font-weight: var(--weight-medium); }
+  .diagnostic > div span { color: var(--accent-ink); }
+  .diagnostic.failed { border-color: color-mix(in srgb, var(--danger) 35%, var(--rule)); }
   .diagnostic.failed > div span { color: var(--danger); }
-  .diagnostic p { margin: 7px 0; color: var(--text-3); font-size: 12px; overflow-wrap: anywhere; }
+  .diagnostic p { margin: 6px 0; color: var(--ink-3); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 
   /* ---- Fetch dialog ----------------------------------------------------------------------- */
-  .fetch-modal { width: min(1160px, 96vw); height: min(820px, 92vh); grid-template-rows: auto minmax(0, 1fr); }
-  .fetch-layout { min-height: 0; display: grid; grid-template-columns: 330px minmax(0, 1fr); }
-  .fetch-create { overflow: auto; padding: 20px; border-right: 1px solid var(--border); background: var(--surface-1); }
-  .fetch-create > * + * { margin-top: 15px; }
-  .run-select { padding-top: 13px; border-top: 1px solid var(--border); }
-  .fetch-progress { min-width: 0; overflow: auto; padding: 20px; }
-  .run-header { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; padding-bottom: 13px; border-bottom: 1px solid var(--border); }
+  /* Compact single column until a run exists to watch; then two columns with progress on the right. */
+  .fetch-modal {
+    width: min(1120px, 96vw);
+    height: min(800px, 92vh);
+    grid-template-rows: auto minmax(0, 1fr);
+    transition: width var(--duration) var(--ease), height var(--duration) var(--ease);
+  }
+  .fetch-modal.is-compact { width: min(560px, 96vw); height: fit-content; }
+  .fetch-layout { min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); }
+  .fetch-modal.is-compact .fetch-layout { grid-template-columns: minmax(0, 1fr); }
+  .fetch-create { overflow: auto; padding: var(--space-5) var(--space-6); border-right: 1px solid var(--rule); background: var(--surface-muted); }
+  .fetch-modal.is-compact .fetch-create { padding-bottom: var(--space-6); border-right: 0; background: transparent; }
+  .fetch-create > * + * { margin-top: var(--space-4); }
+  .fetch-create textarea { font-family: var(--font-mono); font-size: var(--fs-sm); }
+  .run-select-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--rule); }
+  .fetch-modal.is-wide .run-select-row { grid-template-columns: minmax(0, 1fr); }
+  .fetch-intro.empty-state { height: auto; min-height: 0; align-items: flex-start; padding: var(--space-4) 0 0; border-top: 1px solid var(--rule); text-align: left; }
+  .fetch-intro.empty-state h2 { font-size: var(--fs-lg); }
+  .fetch-progress { min-width: 0; overflow: auto; padding: var(--space-5) var(--space-6); }
+  .fetch-progress > details { margin: var(--space-3) 0; color: var(--ink-3); font-size: var(--fs-sm); }
+  .fetch-progress > details p { margin: var(--space-1) 0; }
+  .run-header { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; align-items: center; padding-bottom: var(--space-3); border-bottom: 1px solid var(--rule); }
   .run-header > div:first-child { display: flex; align-items: center; gap: 10px; }
-  .run-header small { color: var(--text-3); font-family: var(--font-mono); }
-  .fetch-summary { color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .run-header small { color: var(--ink-3); font-family: var(--font-mono); }
+  .fetch-summary { margin: var(--space-2) 0 0; color: var(--ink-2); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+  .fetch-count.success { color: var(--accent-ink); }
+  .fetch-count.degraded { color: var(--warning); }
+  .fetch-count.failed { color: var(--danger); }
+  .fetch-count.cancelled { color: var(--ink-3); }
+  /* Overall progress: one bar split by outcome; the unfilled track is still in flight. */
+  .fetch-meter { display: flex; gap: 2px; height: 6px; margin-top: var(--space-4); overflow: hidden; border-radius: var(--radius-pill); background: var(--pressed); }
+  .fetch-meter-segment { flex: 1 1 0; min-width: 4px; transition: flex-grow var(--duration) var(--ease); }
+  .fetch-meter-segment.success { background: var(--accent); }
+  .fetch-meter-segment.degraded { background: var(--warning); }
+  .fetch-meter-segment.failed { background: var(--danger); }
+  .fetch-meter-segment.cancelled { background: var(--ink-3); }
+  .fetch-meter-segment.rest { min-width: 0; background: transparent; }
   .fetch-items { list-style: none; margin: 0; padding: 0; }
-  .fetch-item { padding: 15px 4px; border-bottom: 1px solid var(--border-subtle); }
-  .fetch-item-title { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+  .fetch-item { position: relative; padding: var(--space-4) var(--space-1) var(--space-4) var(--space-3); border-bottom: 1px solid var(--rule-subtle); }
+  /* A state-coloured margin mark, like a proofreader's tick. */
+  .fetch-item::before { content: ""; position: absolute; left: 0; top: var(--space-4); bottom: var(--space-4); width: 3px; border-radius: 2px; background: var(--rule-strong); }
+  .fetch-item.running::before, .fetch-item.cancelling::before { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .fetch-item.cancelled::before, .fetch-item.not_scheduled::before { background: var(--ink-3); }
+  .fetch-item.complete::before { background: var(--accent); }
+  .fetch-item.degraded::before, .fetch-item.limited::before { background: var(--warning); }
+  .fetch-item.failed::before, .fetch-item.action_required::before { background: var(--danger); }
+  .fetch-item-title { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); }
   .fetch-item-title .index {
-    width: 23px;
-    height: 23px;
+    width: 22px;
+    height: 22px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    background: var(--surface-pressed);
-    color: var(--text-2);
-    font-size: 11.5px;
+    background: var(--pressed);
+    color: var(--ink-2);
+    font-size: var(--fs-xs);
     font-variant-numeric: tabular-nums;
   }
-  .fetch-item-title strong { line-height: 1.4; }
-  .item-state { color: var(--accent-text); font-size: 11.5px; border: 1px solid currentColor; border-radius: var(--radius-pill); padding: 2px 8px; white-space: nowrap; }
-  .fetch-item.failed .item-state, .fetch-item.action_required .item-state { color: var(--danger); }
-  .fetch-item.degraded .item-state, .fetch-item.limited .item-state { color: var(--warning); }
-  .fetch-meta { display: flex; flex-wrap: wrap; gap: 5px 12px; margin: 8px 0 0 34px; color: var(--text-3); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
-  .fetch-item > p { margin: 8px 0 8px 34px; color: var(--text-2); font-size: 12px; line-height: 1.55; white-space: pre-wrap; }
-  .fetch-item details { margin: 8px 0 8px 34px; font-size: 12px; color: var(--text-3); }
+  .fetch-item-title strong { font-family: var(--font-serif); font-weight: var(--weight-medium); line-height: 1.45; }
+  .item-state {
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 7px;
+    border-radius: var(--radius-pill);
+    color: var(--accent-ink);
+    background: var(--accent-wash);
+    font-size: var(--fs-xs);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+  }
+  .fetch-item.failed .item-state, .fetch-item.action_required .item-state { color: var(--danger); background: var(--danger-wash); }
+  .fetch-item.degraded .item-state, .fetch-item.limited .item-state { color: var(--warning); background: var(--warning-wash); }
+  .fetch-item.cancelled .item-state, .fetch-item.not_scheduled .item-state, .fetch-item.pending .item-state { color: var(--ink-2); background: var(--pressed); }
+  .fetch-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 6px 0 0 34px; color: var(--ink-3); font-size: var(--fs-sm); }
+  .fetch-item > p { margin: var(--space-2) 0 var(--space-2) 34px; color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.55; white-space: pre-wrap; }
+  .fetch-item details { margin: var(--space-2) 0 var(--space-2) 34px; font-size: var(--fs-sm); color: var(--ink-3); }
+  .fetch-item details p { margin: var(--space-1) 0; }
   .fetch-artifact { overflow-wrap: anywhere; }
   .fetch-item > .button-row { margin-left: 34px; }
   .fetch-item .button-row:empty { display: none; }
-  .fetch-pagination { justify-content: center; padding: 14px 0; }
+  .fetch-pagination { justify-content: center; padding: var(--space-4) 0; color: var(--ink-3); font-size: var(--fs-sm); }
 
   @media (max-width: 800px) {
     .fetch-layout { grid-template-columns: minmax(0, 1fr); overflow: auto; }
     .fetch-create, .fetch-progress { overflow: visible; }
     .modal { max-height: 94vh; max-width: 96vw; }
   }
+
+  /* ---- Render error fallbacks --------------------------------------------------------------- */
+  .render-error h1, .render-error h2 { font-size: var(--fs-2xl); letter-spacing: -.01em; }
+  .application-render-error .render-error-card {
+    width: min(520px, 100%);
+    padding: var(--space-7) var(--space-7) var(--space-6);
+    border-radius: var(--radius-lg);
+    background: var(--raised);
+    box-shadow: var(--shadow-modal);
+    text-align: left;
+  }
+  .render-error .render-error-actions { width: 100%; justify-content: flex-end; }
 }

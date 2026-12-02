@@ -1,4 +1,4 @@
-import type { MouseEvent as ReactMouseEvent } from 'react'
+import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown, { type Components, type UrlTransform } from 'react-markdown'
 import rehypeRaw from 'rehype-raw'
@@ -7,9 +7,9 @@ import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import { rehypeMathjax } from '../../shared/markdown-math.mjs'
 import { isSafeLocalImageSource, safeMarkdownLink } from '../../shared/markdown-security'
-import { READER_PALETTE_LABELS, useReaderPalette } from './appearance'
+import { READER_PALETTES, READER_PALETTE_LABELS, useReaderPalette, type ReaderPalette } from './appearance'
 import { bridge, errorMessage } from './bridge'
-import { Icon } from './Icon'
+import { Button, IconButton } from './ui/Button'
 import { MenuItem, PopupMenu, pointerMenuPosition } from './ui/Menu'
 import type { ReadingPosition } from './workspace-hooks'
 
@@ -19,6 +19,14 @@ interface MarkdownReaderProps {
   title: string
   markdown: string
   readingPosition?: ReadingPosition | undefined
+  /** Rendered below the sticky toolbar and above the article, in the same reading column. */
+  header?: ReactNode
+  /** Rendered at the right end of the sticky toolbar. */
+  toolbarEnd?: ReactNode
+}
+
+type MarkdownBodyProps = Pick<MarkdownReaderProps, 'projectId' | 'paperId' | 'title' | 'markdown'> & {
+  onError(message: string): void
 }
 
 interface MarkdownNode {
@@ -36,10 +44,26 @@ interface MarkdownFile {
   value: unknown
 }
 
+interface HastNode {
+  type: string
+  tagName?: string
+  value?: string
+  properties?: Record<string, unknown>
+  children?: HastNode[]
+}
+
+type ReaderFontFamily = 'serif' | 'sans'
+
 const READER_FONT_SIZE_KEY = 'litroot.reader-font-size'
-const DEFAULT_READER_FONT_SIZE = 18
+const READER_FONT_FAMILY_KEY = 'litroot.reader-font-family'
+const READER_TOC_HIDDEN_KEY = 'litroot.reader-toc-hidden'
+const DEFAULT_READER_FONT_SIZE = 17
 const MIN_READER_FONT_SIZE = 14
 const MAX_READER_FONT_SIZE = 24
+/** Reading panels at least this wide keep the table of contents docked beside the article. */
+const DOCKED_TOC_MIN_WIDTH = 1280
+/** Height of the sticky toolbar; headings count as current once they pass just below it. */
+const TOOLBAR_HEIGHT = 40
 const SEARCH_HIGHLIGHT = 'litroot-search-match'
 const ACTIVE_SEARCH_HIGHLIGHT = 'litroot-search-active'
 const USER_HIGHLIGHT = 'litroot-user-highlight'
@@ -82,6 +106,31 @@ function loadReaderFontSize(): number {
       : DEFAULT_READER_FONT_SIZE
   } catch {
     return DEFAULT_READER_FONT_SIZE
+  }
+}
+
+function loadReaderFontFamily(): ReaderFontFamily {
+  try {
+    return window.localStorage.getItem(READER_FONT_FAMILY_KEY) === 'sans' ? 'sans' : 'serif'
+  } catch {
+    return 'serif'
+  }
+}
+
+function loadTocHidden(): boolean {
+  try {
+    return window.localStorage.getItem(READER_TOC_HIDDEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function storePreference(key: string, value: string | null): void {
+  try {
+    if (value === null) window.localStorage.removeItem(key)
+    else window.localStorage.setItem(key, value)
+  } catch {
+    // Preferences still apply to this session when storage is unavailable.
   }
 }
 
@@ -163,6 +212,73 @@ function remarkStandaloneMath() {
   }
 }
 
+const NUMERIC_CELL = /^[([]?[-+−±~≈<>≤≥]?(?:\d[\d,]*(?:\.\d+)?|\.\d+)(?:[eE][-+−]?\d+)?%?(?:(?:±|\+\/-)(?:\d[\d,]*(?:\.\d+)?|\.\d+)%?)?[)\]]?[*†‡§]{0,3}$/u
+const EMPTY_CELL = /^(?:|[-–—]|n\/?a|nd)$/iu
+const FIGURE_CAPTION = /^\s*(?:fig(?:ure)?s?\.?|plate|图)\s*[\dA-Z]/iu
+const TABLE_CAPTION = /^\s*(?:table|tab\.|表)\s*[\dA-Z]/iu
+
+function hastText(node: HastNode): string {
+  return node.type === 'text' ? node.value ?? '' : (node.children ?? []).map(hastText).join('')
+}
+
+function hastElements(node: HastNode, tagName?: string): HastNode[] {
+  return (node.children ?? []).filter((child) => child.type === 'element' && (!tagName || child.tagName === tagName))
+}
+
+function addHastClass(node: HastNode, name: string): void {
+  const current = node.properties?.className
+  const classes = Array.isArray(current) ? current.map(String) : typeof current === 'string' ? current.split(/\s+/u) : []
+  node.properties = { ...node.properties, className: [...classes, name] }
+}
+
+function markNumericColumns(table: HastNode): void {
+  const rows = hastElements(table).flatMap((section) => section.tagName === 'tr' ? [section] : hastElements(section, 'tr'))
+  const cells = rows.map((row) => hastElements(row).filter((cell) => cell.tagName === 'td' || cell.tagName === 'th'))
+  // Spanning cells shift column indices; such tables keep their default alignment.
+  if (cells.some((row) => row.some((cell) => Number(cell.properties?.colSpan ?? 1) > 1 || Number(cell.properties?.rowSpan ?? 1) > 1))) return
+  const columns = Math.max(0, ...cells.map((row) => row.length))
+  for (let column = 0; column < columns; column += 1) {
+    const values = cells
+      .map((row) => row[column])
+      .filter((cell): cell is HastNode => cell?.tagName === 'td')
+      .map((cell) => hastText(cell).replace(/\s+/gu, ''))
+      .filter((value) => !EMPTY_CELL.test(value))
+    if (!values.length || !values.every((value) => NUMERIC_CELL.test(value))) continue
+    for (const row of cells) {
+      const cell = row[column]
+      if (cell && !cell.properties?.align) addHastClass(cell, 'is-numeric')
+    }
+  }
+}
+
+/**
+ * Typographic hints that CSS cannot infer: right-aligned numeric table columns, standalone figure
+ * paragraphs and their "Figure 1 …" / "Table 1 …" captions. Runs after sanitizing, so the classes it
+ * adds are trusted.
+ */
+function rehypeReaderTypography() {
+  return (tree: HastNode): void => {
+    const visit = (node: HastNode): void => {
+      const children = hastElements(node)
+      children.forEach((child, index) => {
+        if (child.tagName === 'table') markNumericColumns(child)
+        if (child.tagName !== 'p') return
+        const content = (child.children ?? []).filter((part) => part.type !== 'text' || part.value?.trim())
+        if (content.length === 1 && content[0]?.tagName === 'img') {
+          addHastClass(child, 'markdown-figure')
+          const next = children[index + 1]
+          if (next?.tagName === 'p' && FIGURE_CAPTION.test(hastText(next))) addHastClass(next, 'markdown-caption')
+        } else if (children[index + 1]?.tagName === 'table' && TABLE_CAPTION.test(hastText(child))) {
+          addHastClass(child, 'markdown-caption')
+          addHastClass(child, 'markdown-table-caption')
+        }
+      })
+      children.forEach(visit)
+    }
+    visit(tree)
+  }
+}
+
 const sanitizeSchema = {
   ...defaultSchema,
   tagNames: [
@@ -191,7 +307,7 @@ const urlTransform: UrlTransform = (url, key) => {
   return safeMarkdownLink(url) ?? '#blocked-link'
 }
 
-const MarkdownBody = memo(function MarkdownBody({ projectId, paperId, title, markdown, onError }: MarkdownReaderProps & { onError(message: string): void }) {
+const MarkdownBody = memo(function MarkdownBody({ projectId, paperId, title, markdown, onError }: MarkdownBodyProps) {
   const components = useMemo<Components>(() => ({
     a: ({ href, children, ...props }) => (
       <a
@@ -239,7 +355,7 @@ const MarkdownBody = memo(function MarkdownBody({ projectId, paperId, title, mar
 
   return <ReactMarkdown
     remarkPlugins={[remarkGfm, remarkMath, remarkStandaloneMath, remarkInlineImages]}
-    rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeMathjax]}
+    rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeReaderTypography, rehypeMathjax]}
     urlTransform={urlTransform} components={components}
   >{displayedMarkdown}</ReactMarkdown>
 })
@@ -282,12 +398,20 @@ export function findTextRanges(root: HTMLElement, query: string): Range[] {
   return ranges
 }
 
-export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId, title, markdown, readingPosition }: MarkdownReaderProps) {
+export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId, title, markdown, readingPosition, header, toolbarEnd }: MarkdownReaderProps) {
+  const shellRef = useRef<HTMLDivElement>(null)
+  const progressRef = useRef<HTMLDivElement>(null)
+  const railListRef = useRef<HTMLDivElement>(null)
   const articleRef = useRef<HTMLElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const searchRangesRef = useRef<Range[]>([])
   const userRangesRef = useRef<Range[]>([])
   const [fontSize, setFontSize] = useState(loadReaderFontSize)
+  const [fontFamily, setFontFamily] = useState(loadReaderFontFamily)
+  const [tocDocked, setTocDocked] = useState(false)
+  const [tocHidden, setTocHidden] = useState(loadTocHidden)
+  const [activeHeading, setActiveHeading] = useState(-1)
+  const [progress, setProgress] = useState(0)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
@@ -381,8 +505,70 @@ export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId,
       toc.style.bottom = '100%'
       toc.style.maxHeight = `${Math.max(60, (tocButtonRef.current?.getBoundingClientRect().top ?? 0) - 8)}px`
     } else toc.style.maxHeight = `${Math.min(500, below)}px`
-    toc.querySelector('button')?.focus({ preventScroll: true })
+    ;(toc.querySelector<HTMLButtonElement>('button[aria-current]') ?? toc.querySelector('button'))?.focus({ preventScroll: true })
   }, [tocOpen])
+  useEffect(() => {
+    if (!tocOpen) return
+    const dismiss = (event: PointerEvent): void => {
+      const target = event.target instanceof Node ? event.target : null
+      if (target && (tocRef.current?.contains(target) || tocButtonRef.current?.contains(target))) return
+      setTocOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [tocOpen])
+  // Dock the table of contents on wide panels. Without ResizeObserver (jsdom) the reader stays narrow.
+  useLayoutEffect(() => {
+    const shell = shellRef.current
+    const panel = shell?.closest<HTMLElement>('.reader-panel, .reader-window')
+    if (!shell || !panel || typeof ResizeObserver === 'undefined') return
+    const measure = (): void => {
+      const docked = panel.clientWidth >= DOCKED_TOC_MIN_WIDTH
+      setTocDocked(docked)
+      if (docked) setTocOpen(false)
+      shell.style.setProperty('--reader-viewport-h', `${panel.clientHeight}px`)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(panel)
+    return () => observer.disconnect()
+  }, [])
+  // Reading progress and the current section follow the scroll container.
+  useEffect(() => {
+    const panel = shellRef.current?.closest<HTMLElement>('.reader-panel, .reader-window')
+    if (!panel) return
+    let frame = 0
+    const update = (): void => {
+      frame = 0
+      const range = panel.scrollHeight - panel.clientHeight
+      const ratio = range > 0 ? Math.min(1, Math.max(0, panel.scrollTop / range)) : 0
+      progressRef.current?.style.setProperty('--reader-progress', String(ratio))
+      // The percentage is only shown under the docked table of contents; avoid re-rendering otherwise.
+      if (tocDocked) setProgress(Math.round(ratio * 100))
+      if (!headings.length) return
+      const limit = panel.getBoundingClientRect().top + TOOLBAR_HEIGHT + 24
+      // Headings are in document order: binary-search the last one that has scrolled past the toolbar.
+      let low = 0
+      let high = headings.length - 1
+      let current = 0
+      while (low <= high) {
+        const middle = (low + high) >> 1
+        if (headings[middle]!.element.getBoundingClientRect().top <= limit) { current = middle; low = middle + 1 } else high = middle - 1
+      }
+      setActiveHeading(ratio >= 1 && range > 0 ? headings.length - 1 : current)
+    }
+    const schedule = (): void => {
+      if (!frame) frame = window.requestAnimationFrame(update)
+    }
+    update()
+    panel.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame)
+      panel.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+    }
+  }, [headings, fontSize, fontFamily, tocDocked])
   const openSearch = useCallback(() => {
     searchReturnRef.current = document.activeElement as HTMLElement | null
     setSearchOpen(true)
@@ -396,6 +582,30 @@ export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId,
       // The reader remains adjustable when browser preferences are unavailable.
     }
   }, [fontSize])
+
+  const chooseFontFamily = (next: ReaderFontFamily): void => {
+    setFontFamily(next)
+    storePreference(READER_FONT_FAMILY_KEY, next === 'sans' ? 'sans' : null)
+  }
+
+  const toggleDockedToc = (): void => {
+    const hidden = !tocHidden
+    setTocHidden(hidden)
+    storePreference(READER_TOC_HIDDEN_KEY, hidden ? '1' : null)
+  }
+
+  const choosePalette = (next: Exclude<ReaderPalette, 'default'>): void => {
+    setPalette(palette === next ? 'default' : next)
+  }
+
+  const goToHeading = (index: number, closePopover: boolean): void => {
+    headings[index]?.element.scrollIntoView?.({ block: 'start' })
+    setActiveHeading(index)
+    if (closePopover) {
+      setTocOpen(false)
+      tocButtonRef.current?.focus({ preventScroll: true })
+    }
+  }
 
   useEffect(() => {
     const handleSearch = (event: KeyboardEvent): void => {
@@ -513,7 +723,7 @@ export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId,
     registry.set(USER_HIGHLIGHT, new Highlight(...userRangesRef.current))
     window.getSelection()?.removeAllRanges()
     setStatusError('')
-      setStatus('已高亮文字')
+    setStatus('已高亮文字')
   }
 
   const copySelectedImage = async (): Promise<void> => {
@@ -555,54 +765,147 @@ export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId,
     }
   }
 
+  const minHeadingLevel = headings.reduce((level, heading) => Math.min(level, heading.level), 6)
+  const showRail = tocDocked && !tocHidden && headings.length > 0
+  // Keep the current section visible inside the docked list without scrolling the page.
+  useEffect(() => {
+    const list = railListRef.current
+    const item = list?.querySelector<HTMLElement>('[aria-current]')
+    if (!showRail || !list || !item) return
+    if (item.offsetTop < list.scrollTop) list.scrollTop = Math.max(0, item.offsetTop - 8)
+    else if (item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = item.offsetTop + item.offsetHeight - list.clientHeight + 8
+    }
+  }, [showRail, activeHeading])
+  const tocItems = (closePopover: boolean): ReactNode => headings.map((heading, index) => (
+    <button
+      type="button"
+      key={index}
+      className="reader-toc-item"
+      style={{ '--toc-depth': heading.level - minHeadingLevel } as CSSProperties}
+      aria-current={index === activeHeading ? 'location' : undefined}
+      onClick={() => goToHeading(index, closePopover)}
+    >{heading.title}</button>
+  ))
 
   return (
-    <>
-      <div className="reader-tools" aria-label="阅读工具">
-        <div className="reader-font-controls">
-          <button
-            type="button"
-            aria-label="减小正文字号"
-            disabled={fontSize <= MIN_READER_FONT_SIZE}
-            onClick={() => setFontSize((value) => Math.max(MIN_READER_FONT_SIZE, value - 1))}
-          >A−</button>
-          <output aria-label="当前正文字号">{fontSize}px</output>
-          <button
-            type="button"
-            aria-label="增大正文字号"
-            disabled={fontSize >= MAX_READER_FONT_SIZE}
-            onClick={() => setFontSize((value) => Math.min(MAX_READER_FONT_SIZE, value + 1))}
-          >A+</button>
+    <div
+      ref={shellRef}
+      className="reader-shell"
+      data-reader-font={fontFamily}
+      data-toc={showRail ? 'docked' : undefined}
+      data-finding={searchOpen ? 'true' : undefined}
+      style={{ '--reader-font-size': `${fontSize}px` } as CSSProperties}
+    >
+      <div className="reader-tools" role="group" aria-label="阅读工具">
+        <div className="reader-tools-main">
+          {headings.length > 0 && (tocDocked ? (
+            <Button
+              ref={tocButtonRef}
+              variant="ghost"
+              size="sm"
+              icon="list"
+              className="reader-toc-button"
+              aria-label="目录"
+              aria-pressed={!tocHidden}
+              title={tocHidden ? '显示目录' : '隐藏目录'}
+              onClick={toggleDockedToc}
+            ><span className="reader-tool-label">目录</span></Button>
+          ) : (
+            <Button
+              ref={tocButtonRef}
+              variant="ghost"
+              size="sm"
+              icon="list"
+              className={`reader-toc-button ${tocOpen ? 'is-active' : ''}`}
+              aria-label="目录"
+              aria-expanded={tocOpen}
+              title="章节目录"
+              onClick={() => setTocOpen((value) => !value)}
+            ><span className="reader-tool-label">目录</span></Button>
+          ))}
+          {headings.length > 0 && <span className="reader-tool-divider" aria-hidden="true" />}
+          <div className="reader-font-controls" role="group" aria-label="正文字号">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="btn-icon"
+              aria-label="减小正文字号"
+              title="减小正文字号"
+              disabled={fontSize <= MIN_READER_FONT_SIZE}
+              onClick={() => setFontSize((value) => Math.max(MIN_READER_FONT_SIZE, value - 1))}
+            >A−</Button>
+            <output aria-label="当前正文字号" title={`正文字号 ${fontSize}px`}>{fontSize}</output>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="btn-icon"
+              aria-label="增大正文字号"
+              title="增大正文字号"
+              disabled={fontSize >= MAX_READER_FONT_SIZE}
+              onClick={() => setFontSize((value) => Math.min(MAX_READER_FONT_SIZE, value + 1))}
+            >A+</Button>
+          </div>
+          <div className="segmented reader-font-family" role="group" aria-label="正文字体">
+            {(['serif', 'sans'] as const).map((family) => (
+              <button
+                type="button"
+                key={family}
+                data-font={family}
+                aria-pressed={fontFamily === family}
+                aria-label={family === 'serif' ? '衬线' : '无衬线'}
+                title={family === 'serif' ? '正文使用衬线字体' : '正文使用无衬线字体'}
+                onClick={() => chooseFontFamily(family)}
+              >Aa</button>
+            ))}
+          </div>
+          <div className="segmented reader-palette" role="group" aria-label="阅读配色">
+            {READER_PALETTES.map((option) => {
+              const label = READER_PALETTE_LABELS[option]
+              const pressed = palette === option
+              return (
+                <button
+                  type="button"
+                  key={option}
+                  data-palette={option}
+                  aria-pressed={pressed}
+                  aria-label={label}
+                  title={pressed
+                    ? `当前：${label}，再次点击恢复${READER_PALETTE_LABELS.default}`
+                    : `切换为${label}阅读配色（再次点击恢复${READER_PALETTE_LABELS.default}）`}
+                  onClick={() => choosePalette(option)}
+                >
+                  <span className="reader-palette-swatch" aria-hidden="true" />
+                  <span className="reader-tool-label">{label}</span>
+                </button>
+              )
+            })}
+          </div>
+          <Button
+            ref={searchButtonRef}
+            variant="ghost"
+            size="sm"
+            icon="search"
+            className="reader-search-button"
+            aria-label="搜索正文"
+            aria-keyshortcuts="Control+F Meta+F"
+            title="搜索正文（Ctrl/⌘ + F）"
+            onClick={openSearch}
+          ><span className="reader-tool-label">搜索</span></Button>
         </div>
-        <span className="reader-tool-divider" aria-hidden="true" />
-        <button
-          type="button"
-          className={`reader-palette-toggle ${palette === 'sepia' ? 'active' : ''}`}
-          aria-pressed={palette === 'sepia'}
-          title={palette === 'sepia' ? `当前：${READER_PALETTE_LABELS.sepia}，点击恢复${READER_PALETTE_LABELS.default}` : `切换为${READER_PALETTE_LABELS.sepia}阅读配色`}
-          onClick={() => setPalette(palette === 'sepia' ? 'default' : 'sepia')}
-        >
-          <span className="reader-palette-swatch" aria-hidden="true" />米黄
-        </button>
-        <button ref={searchButtonRef} type="button" className="reader-search-button" onClick={openSearch} title="搜索正文（Ctrl/⌘ + F）">
-          <Icon name="search" size={14} />搜索正文
-        </button>
-        {headings.length > 0 && (
-          <button ref={tocButtonRef} type="button" className="reader-toc-button" aria-expanded={tocOpen} onClick={() => setTocOpen((value) => !value)}>
-            <Icon name="list" size={14} />目录
-          </button>
+        {toolbarEnd !== undefined && toolbarEnd !== null && <div className="reader-tools-end">{toolbarEnd}</div>}
+        {tocOpen && !tocDocked && (
+          <div ref={tocRef} className="reader-toc" role="navigation" aria-label="章节目录" onKeyDown={(event) => {
+            if (event.key === 'Escape') { setTocOpen(false); tocButtonRef.current?.focus({ preventScroll: true }) }
+          }}>
+            {tocItems(true)}
+          </div>
         )}
-        {tocOpen && <div ref={tocRef} className="reader-toc" role="navigation" aria-label="章节目录" onKeyDown={(event) => {
-          if (event.key === 'Escape') { setTocOpen(false); tocButtonRef.current?.focus({ preventScroll: true }) }
-        }}>
-          {headings.map((heading, index) => <button type="button" key={index} style={{ paddingLeft: 12 + (heading.level - 1) * 14 }} onClick={() => {
-            heading.element.scrollIntoView?.({ block: 'start' }); setTocOpen(false); tocButtonRef.current?.focus({ preventScroll: true })
-          }}>{heading.title}</button>)}
-        </div>}
         {status && <div className="reader-tool-status" role="status"><span>{status}</span>
           {statusError && <details><summary>错误详情</summary>{statusError}</details>}
-          <button type="button" className="text-button" aria-label="关闭阅读消息" onClick={() => { setStatus(''); setStatusError('') }}>×</button>
+          <IconButton size="sm" icon="x" label="关闭阅读消息" onClick={() => { setStatus(''); setStatusError('') }} />
         </div>}
+        <div ref={progressRef} className="reader-progress" aria-hidden="true" />
       </div>
       {searchOpen && (
         <div className="reader-find" role="search">
@@ -625,19 +928,33 @@ export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId,
             }}
           />
           <span aria-live="polite">{searchQuery ? `${matchCount ? activeMatch + 1 : 0} / ${matchCount}` : '0 / 0'}</span>
-          <button type="button" aria-label="上一个匹配" disabled={matchCount === 0} onClick={() => moveSearch(-1)}>↑</button>
-          <button type="button" aria-label="下一个匹配" disabled={matchCount === 0} onClick={() => moveSearch(1)}>↓</button>
-          <button type="button" aria-label="关闭正文搜索" onClick={closeSearch}>×</button>
+          <Button variant="ghost" size="sm" className="btn-icon" aria-label="上一个匹配" title="上一个匹配（Shift + Enter）" disabled={matchCount === 0} onClick={() => moveSearch(-1)}>↑</Button>
+          <Button variant="ghost" size="sm" className="btn-icon" aria-label="下一个匹配" title="下一个匹配（Enter）" disabled={matchCount === 0} onClick={() => moveSearch(1)}>↓</Button>
+          <IconButton size="sm" icon="x" label="关闭正文搜索" onClick={closeSearch} />
         </div>
       )}
-      <article
-        className="markdown-reader"
-        ref={articleRef}
-        style={{ fontSize: `${fontSize}px` }}
-        onContextMenu={openContextMenu}
-      >
-        <MarkdownBody projectId={projectId} paperId={paperId} title={title} markdown={markdown} onError={reportLinkError} />
-      </article>
+      <div className="reader-body">
+        {showRail && (
+          <nav className="reader-toc-rail" aria-label="章节目录">
+            <div ref={railListRef} className="reader-toc-list">{tocItems(false)}</div>
+            <div className="reader-toc-progress">
+              <span className="reader-toc-progress-track" aria-hidden="true"><span style={{ width: `${progress}%` }} /></span>
+              <span>已读 {progress}%</span>
+            </div>
+          </nav>
+        )}
+        <div className="reader-column">
+          {header}
+          <article
+            className="markdown-reader"
+            ref={articleRef}
+            style={{ fontSize: `${fontSize}px` }}
+            onContextMenu={openContextMenu}
+          >
+            <MarkdownBody projectId={projectId} paperId={paperId} title={title} markdown={markdown} onError={reportLinkError} />
+          </article>
+        </div>
+      </div>
       {contextMenu && (
         <PopupMenu
           className="reader-context-menu"
@@ -659,6 +976,6 @@ export const MarkdownReader = memo(function MarkdownReader({ projectId, paperId,
           )}
         </PopupMenu>
       )}
-    </>
+    </div>
   )
 })

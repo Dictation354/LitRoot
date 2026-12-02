@@ -72,6 +72,7 @@ afterEach(async () => {
   await act(async () => root.unmount())
   container.remove()
   delete window.litroot
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -223,16 +224,22 @@ describe('Feed inbox', () => {
     expect(create).toHaveBeenCalledExactlyOnceWith({ projectId: projects[0]!.id, inputs: ['10.1234/new'], concurrency: 4 })
   })
 
-  it('renders calendar days and partial dates at their original precision in list and detail', async () => {
-    const publishedDates = ['2026-09-01', '2026-09', '2026', null]
-    const expected = ['2026年9月1日', '2026年9月', '2026年', '日期未知']
+  it('shows relative list dates with the original precision on hover and in the detail', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 8, 3, 15, 30))
+    const publishedDates = ['2026-09-03', '2026-09-02', '2026-09-01', '2026-08-01', '2025-12-30', '2026-09', '2026', null]
+    const expected = ['2026年9月3日', '2026年9月2日', '2026年9月1日', '2026年8月1日', '2025年12月30日', '2026年9月', '2026年', '日期未知']
+    const relative = ['今天', '昨天', '2 天前', '8月1日', '2025年12月30日', '2026年9月', '2026年', '日期未知']
     const dated = publishedDates.map((publishedAt, index) => ({ ...items[0]!, id: String(index), publishedAt }))
     window.litroot = transportFor({ feeds: {
       items: vi.fn(async () => ({ items: dated, total: dated.length })), markRead: vi.fn(async () => undefined)
     } } as unknown as LitRootBridge)
     await act(async () => root.render(<FeedInbox scope="recent" feeds={[]} projects={[]} event={null}
       onFetchCreated={vi.fn()} onMessage={vi.fn()} />))
-    expect([...container.querySelectorAll('.feed-row time')].map((time) => time.textContent)).toEqual(expected)
+    const times = [...container.querySelectorAll('.feed-row time')]
+    expect(times.map((time) => time.textContent)).toEqual(relative)
+    expect(times.map((time) => time.getAttribute('title'))).toEqual(expected)
+    expect(times.map((time) => time.getAttribute('datetime'))).toEqual(publishedDates)
     for (const [index, row] of [...container.querySelectorAll<HTMLElement>('.feed-row')].entries()) {
       await act(async () => row.click())
       expect(container.querySelector('.feed-detail-meta time')?.textContent).toBe(expected[index])
@@ -318,6 +325,52 @@ describe('Feed inbox', () => {
       concurrency: 4
     })
     expect(onFetchCreated).toHaveBeenCalledWith(projects[0]!.id, 'run_ffffffffffffffffffffffff')
+  })
+
+  it('drives the inbox from the keyboard only while focus is outside text fields', async () => {
+    const markRead = vi.fn(async () => undefined)
+    window.litroot = transportFor({ feeds: { items: vi.fn(async () => ({ items, total: items.length })), markRead } } as unknown as LitRootBridge)
+    await act(async () => root.render(<FeedInbox scope="recent" feeds={[subscription]} projects={projects} event={null}
+      onFetchCreated={vi.fn()} onMessage={vi.fn()} />))
+    const detail = container.querySelector<HTMLElement>('[aria-label="文献详情"]')!
+    expect(detail.querySelector('h2')?.textContent).toBe('选择一条文献阅读摘要')
+    expect([...detail.querySelectorAll('kbd')].map((key) => key.textContent)).toEqual(['J', 'K', '↑', '↓', 'Space', 'Enter', 'X'])
+    const press = async (target: Element, key: string) => {
+      await act(async () => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })))
+    }
+    const rows = () => [...container.querySelectorAll<HTMLElement>('[role="row"]')]
+    const heading = () => detail.querySelector('h2')?.textContent
+    rows()[0]!.focus()
+    await press(rows()[0]!, 'j')
+    expect(document.activeElement).toBe(rows()[1])
+    expect(heading()).toBe('URL paper')
+    expect(rows()[1]!.className).toContain('focused')
+    expect(markRead).not.toHaveBeenCalled()
+    await press(rows()[1]!, 'k')
+    expect(document.activeElement).toBe(rows()[0])
+    expect(heading()).toBe('DOI paper')
+
+    await press(rows()[0]!, ' ')
+    expect(markRead).toHaveBeenLastCalledWith({ itemIds: [items[0]!.id], read: true })
+    expect(rows()[0]!.classList.contains('unread')).toBe(false)
+    await press(rows()[0]!, ' ')
+    expect(markRead).toHaveBeenLastCalledWith({ itemIds: [items[0]!.id], read: false })
+    expect(rows()[0]!.classList.contains('unread')).toBe(true)
+
+    await press(rows()[0]!, 'Enter')
+    expect(markRead).toHaveBeenLastCalledWith({ itemIds: [items[0]!.id], read: true })
+    expect(rows()[0]!.getAttribute('aria-selected')).toBe('true')
+    expect([...detail.querySelectorAll('button')].some((button) => button.textContent === '标为未读')).toBe(true)
+
+    const range = container.querySelector<HTMLSelectElement>('select[aria-label="登记时间范围"]')!
+    range.focus()
+    const calls = markRead.mock.calls.length
+    await press(range, 'j')
+    await press(range, ' ')
+    expect(document.activeElement).toBe(range)
+    expect(markRead).toHaveBeenCalledTimes(calls)
+    await act(async () => rows()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', ctrlKey: true, bubbles: true })))
+    expect(heading()).toBe('DOI paper')
   })
 
   it('shows read and unread items in the recent overview and changes the day range', async () => {
@@ -488,7 +541,7 @@ it('opens a created fetch even when marking read fails, and does not refetch on 
   expect(list).toHaveBeenCalledTimes(calls)
   const row = container.querySelector<HTMLElement>('.feed-row')!
   row.focus()
-  await act(async () => row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })))
+  await act(async () => row.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true })))
   expect(container.querySelector<HTMLInputElement>('.feed-row input')?.checked).toBe(true)
   await act(async () => row.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
   expect(document.activeElement).toBe(container.querySelectorAll('.feed-row')[1])

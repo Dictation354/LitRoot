@@ -11,7 +11,7 @@ import {
 import { AppController } from './app-controller.js'
 import { denyRendererPermissions, developmentRendererUrl } from './electron-security.js'
 import { registerIpc, unregisterIpc } from './ipc/register-ipc.js'
-import { ThemeController, WINDOW_BACKGROUND } from './theme.js'
+import { ThemeController, titleBarOverlay, WINDOW_BACKGROUND } from './theme.js'
 import { IPC } from '../shared/contracts.js'
 
 let mainWindow: BrowserWindow | null = null
@@ -129,6 +129,25 @@ function windowPreferences() {
   }
 }
 
+/*
+ * The main window draws its own top bar: workspace tabs live in the title bar. macOS keeps the native
+ * traffic lights inset into it; Windows and Linux get native caption buttons through Window Controls
+ * Overlay. The renderer learns which layout to reserve space for through the `titlebar` query.
+ */
+function titleBarOptions() {
+  if (process.platform === 'darwin') {
+    return {
+      titleBarStyle: 'hiddenInset' as const,
+      titleBarOverlay: true,
+      trafficLightPosition: { x: 16, y: 15 }
+    }
+  }
+  return {
+    titleBarStyle: 'hidden' as const,
+    titleBarOverlay: titleBarOverlay(theme?.state().resolved ?? 'light')
+  }
+}
+
 function createWindow(): BrowserWindow {
   const iconPath = app.isPackaged
     ? join(process.resourcesPath, 'litroot-app-icon.png')
@@ -142,6 +161,7 @@ function createWindow(): BrowserWindow {
     backgroundColor: theme?.backgroundColor() ?? WINDOW_BACKGROUND.light,
     title: 'LitRoot',
     icon: nativeImage.createFromPath(iconPath),
+    ...titleBarOptions(),
     webPreferences: windowPreferences()
   })
   secureWindow(window)
@@ -151,7 +171,7 @@ function createWindow(): BrowserWindow {
     mainWindow = null
     for (const reader of readerWindows.values()) reader.close()
   })
-  loadRenderer(window)
+  loadRenderer(window, { titlebar: process.platform === 'darwin' ? 'mac' : 'overlay' })
   return window
 }
 
@@ -200,6 +220,9 @@ async function start(): Promise<void> {
     (state) => {
       for (const window of managedWindows) {
         if (!window.isDestroyed()) window.webContents.send(IPC.appearancePush, state)
+      }
+      if (process.platform !== 'darwin' && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setTitleBarOverlay(titleBarOverlay(state.resolved))
       }
     }
   )

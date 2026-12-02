@@ -103,12 +103,13 @@ describe('safe Markdown reader', () => {
         )
       })
       const article = container.querySelector<HTMLElement>('.markdown-reader')!
-      expect(article.style.fontSize).toBe('18px')
+      expect(article.style.fontSize).toBe('17px')
       await act(async () => {
         container.querySelector<HTMLButtonElement>('[aria-label="增大正文字号"]')?.click()
       })
-      expect(article.style.fontSize).toBe('19px')
-      expect(window.localStorage.getItem('litroot.reader-font-size')).toBe('19')
+      expect(article.style.fontSize).toBe('18px')
+      expect(container.querySelector('[aria-label="当前正文字号"]')?.textContent).toBe('18')
+      expect(window.localStorage.getItem('litroot.reader-font-size')).toBe('18')
 
       await act(async () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true }))
@@ -431,4 +432,127 @@ it('parses a long body only once while adjusting tools and font size', async () 
     expect(markdownRenders.count - before).toBe(1)
     console.log(`Long Markdown ${markdown.length} characters: mount ${(parsedAt - start).toFixed(1)} ms, tools ${(performance.now() - parsedAt).toFixed(1)} ms, body parses 1`)
   } finally { await act(async () => root.unmount()); container.remove() }
+})
+
+it('places the header below the sticky toolbar, renders the toolbar slot and persists the body font', async () => {
+  window.localStorage.clear()
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(
+      <section className="reader-panel">
+        <MarkdownReader
+          projectId="p" paperId="one" title="Title" markdown="Body text."
+          header={<header className="reader-header"><h1>Title</h1></header>}
+          toolbarEnd={<button type="button">更多</button>}
+        />
+      </section>
+    ))
+    const shell = container.querySelector<HTMLElement>('.reader-shell')!
+    const toolbar = shell.querySelector<HTMLElement>('.reader-tools')!
+    expect(shell.firstElementChild).toBe(toolbar)
+    expect(toolbar.querySelector('.reader-tools-end')?.textContent).toBe('更多')
+    const column = shell.querySelector('.reader-column')!
+    expect(column.firstElementChild?.matches('.reader-header')).toBe(true)
+    expect(column.lastElementChild?.matches('.markdown-reader')).toBe(true)
+    expect(container.querySelector('.reader-header h1')?.textContent).toBe('Title')
+
+    const sans = toolbar.querySelector<HTMLButtonElement>('[aria-label="无衬线"]')!
+    expect(sans.getAttribute('aria-pressed')).toBe('false')
+    await act(async () => sans.click())
+    expect(sans.getAttribute('aria-pressed')).toBe('true')
+    expect(shell.dataset.readerFont).toBe('sans')
+    expect(window.localStorage.getItem('litroot.reader-font-family')).toBe('sans')
+    await act(async () => toolbar.querySelector<HTMLButtonElement>('[aria-label="衬线"]')!.click())
+    expect(shell.dataset.readerFont).toBe('serif')
+    expect(window.localStorage.getItem('litroot.reader-font-family')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    window.localStorage.clear()
+  }
+})
+
+it('docks the table of contents on wide panels and marks the current section', async () => {
+  let resize: (() => void) | undefined
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: () => void) { resize = callback }
+    observe(): void {}
+    disconnect(): void {}
+  })
+  window.localStorage.clear()
+  const container = document.createElement('div')
+  document.body.append(container)
+  const panel = document.createElement('section')
+  panel.className = 'reader-panel'
+  let width = 1400
+  Object.defineProperty(panel, 'clientWidth', { configurable: true, get: () => width })
+  container.append(panel)
+  const panelRoot = createRoot(panel)
+  try {
+    await act(async () => panelRoot.render(
+      <MarkdownReader projectId="p" paperId="one" title="Title" markdown={'## First\n\nAlpha\n\n### Second\n\nBeta'} />
+    ))
+    const rail = panel.querySelector<HTMLElement>('nav.reader-toc-rail')!
+    expect(rail).not.toBeNull()
+    expect(panel.querySelector('.reader-toc')).toBeNull()
+    const items = rail.querySelectorAll<HTMLButtonElement>('.reader-toc-item')
+    expect([...items].map((item) => item.textContent)).toEqual(['First', 'Second'])
+    // jsdom lays every heading out at the top, so exactly one (the last passed) is current.
+    expect(rail.querySelectorAll('[aria-current="location"]')).toHaveLength(1)
+    await act(async () => items[0]!.click())
+    expect(items[0]!.getAttribute('aria-current')).toBe('location')
+    expect(items[1]!.hasAttribute('aria-current')).toBe(false)
+    await act(async () => items[1]!.click())
+    expect(items[1]!.getAttribute('aria-current')).toBe('location')
+    expect(items[0]!.hasAttribute('aria-current')).toBe(false)
+
+    const tocButton = [...panel.querySelectorAll('button')].find((button) => button.textContent === '目录')!
+    expect(tocButton.getAttribute('aria-pressed')).toBe('true')
+    await act(async () => tocButton.click())
+    expect(panel.querySelector('nav.reader-toc-rail')).toBeNull()
+    expect(window.localStorage.getItem('litroot.reader-toc-hidden')).toBe('1')
+    await act(async () => tocButton.click())
+    expect(panel.querySelector('nav.reader-toc-rail')).not.toBeNull()
+
+    width = 900
+    await act(async () => resize?.())
+    expect(panel.querySelector('nav.reader-toc-rail')).toBeNull()
+    const popoverButton = [...panel.querySelectorAll('button')].find((button) => button.textContent === '目录')!
+    expect(popoverButton.getAttribute('aria-expanded')).toBe('false')
+  } finally {
+    await act(async () => panelRoot.unmount())
+    container.remove()
+    window.localStorage.clear()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('right-aligns numeric table columns and styles figure and table captions', () => {
+  const html = renderToStaticMarkup(
+    <MarkdownReader projectId="p" paperId="one" title="Title" markdown={[
+      'Table 1. Results',
+      '',
+      '| Model | Score | Note |',
+      '|---|---|:-:|',
+      '| A | 1,024.5 | ok |',
+      '| B | 12.3 ± 0.4 | — |',
+      '',
+      '![Figure](https://example.test/figure.png)',
+      '',
+      'Figure 1: The architecture.',
+      '',
+      'An ordinary paragraph.'
+    ].join('\n')} />
+  )
+  const article = document.createElement('article')
+  article.innerHTML = html
+  const header = [...article.querySelectorAll('th')]
+  expect(header.map((cell) => cell.classList.contains('is-numeric'))).toEqual([false, true, false])
+  expect([...article.querySelectorAll('td.is-numeric')].map((cell) => cell.textContent)).toEqual(['1,024.5', '12.3 ± 0.4'])
+  expect(article.querySelector('.markdown-table-caption')?.textContent).toBe('Table 1. Results')
+  expect(article.querySelector('p.markdown-figure .blocked-image')).not.toBeNull()
+  expect(article.querySelector('p.markdown-caption:not(.markdown-table-caption)')?.textContent).toBe('Figure 1: The architecture.')
+  expect([...article.querySelectorAll('p')].find((paragraph) => paragraph.textContent === 'An ordinary paragraph.')?.className).toBe('')
 })

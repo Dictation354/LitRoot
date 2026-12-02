@@ -10,6 +10,7 @@ import {
   useState
 } from 'react'
 import { Icon, type IconName } from '../Icon'
+import { IconButton } from './Button'
 
 export type ToastKind = 'success' | 'error' | 'info'
 
@@ -67,9 +68,7 @@ function ToastView({ item, onDismiss }: { item: ToastItem; onDismiss(id: number)
         <span>{content.summary}{item.repeat > 1 && <em className="toast-repeat"> ×{item.repeat}</em>}</span>
         {content.details && <details><summary>错误详情</summary>{content.details}</details>}
       </div>
-      <button type="button" className="toast-close" onClick={() => onDismiss(item.id)} aria-label="关闭消息">
-        <Icon name="x" size={14} />
-      </button>
+      <IconButton className="toast-close" icon="x" label="关闭消息" size="sm" onClick={() => onDismiss(item.id)} />
     </div>
   )
 }

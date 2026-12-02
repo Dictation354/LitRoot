@@ -94,6 +94,9 @@ describe('structured renderer errors', () => {
     await act(async () => root.render(
       <MetadataEditor projectId={projectId} paper={paper} onChange={vi.fn()} onLocatePaper={locate} />
     ))
+    expect(container.querySelector('.metadata-editor input')).toBeNull()
+    await act(async () => [...container.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent === '编辑')?.click())
     const doi = [...container.querySelectorAll<HTMLLabelElement>('label')]
       .find((label) => label.textContent?.startsWith('DOI'))
       ?.querySelector<HTMLInputElement>('input')
@@ -236,7 +239,7 @@ describe('workspace session drafts', () => {
     const updateMetadata = vi.fn(() => request.promise)
     window.litroot = transportFor({ papers: { updateMetadata } } as unknown as LitRootBridge)
     const onChange = vi.fn()
-    const editor = (next = paper) => <MetadataEditor projectId={projectId} paper={next} onChange={onChange} onLocatePaper={vi.fn()} />
+    const editor = (next = paper) => <MetadataEditor projectId={projectId} paper={next} onChange={onChange} onLocatePaper={vi.fn()} initialMode="edit" />
     await act(async () => root.render(<Session>{editor()}</Session>))
     expect(button('保存元数据').disabled).toBe(true)
     await change(inputFor('标题'), 'Local title')
@@ -259,7 +262,7 @@ describe('workspace session drafts', () => {
   it('restores one metadata field without discarding others and validates the existing year contract', async () => {
     const updateMetadata = vi.fn(async () => paper)
     window.litroot = transportFor({ papers: { updateMetadata } } as unknown as LitRootBridge)
-    await act(async () => root.render(<Session><MetadataEditor projectId={projectId} paper={{ ...paper, overrides: { title: 'Override' } }} onChange={vi.fn()} onLocatePaper={vi.fn()} /></Session>))
+    await act(async () => root.render(<Session><MetadataEditor projectId={projectId} paper={{ ...paper, overrides: { title: 'Override' } }} onChange={vi.fn()} onLocatePaper={vi.fn()} initialMode="edit" /></Session>))
     await change(inputFor('期刊'), 'Local journal')
     await act(async () => button('恢复抓取值').click())
     expect(updateMetadata).toHaveBeenCalledWith({ projectId, paperId, patch: {}, restore: ['title'] })
@@ -268,5 +271,66 @@ describe('workspace session drafts', () => {
     await act(async () => button('保存元数据').click())
     expect(updateMetadata).toHaveBeenCalledTimes(1)
     expect(container.textContent).toContain('1000–9999')
+  })
+
+  it('reads metadata first, marks local overrides, and reopens unsaved drafts in the form', async () => {
+    const request = deferred<PaperDetail>()
+    const updateMetadata = vi.fn(() => request.promise)
+    window.litroot = transportFor({ papers: { updateMetadata } } as unknown as LitRootBridge)
+    const overridden = { ...paper, journal: 'Local journal', overrides: { journal: 'Local journal' } }
+    const editor = <MetadataEditor projectId={projectId} paper={overridden} onChange={vi.fn()} onLocatePaper={vi.fn()} />
+    await act(async () => root.render(<Session>{editor}</Session>))
+    expect(container.querySelector('.metadata-editor input, .metadata-editor textarea')).toBeNull()
+    const rows = [...container.querySelectorAll('.metadata-view > div')]
+    const journal = rows.find((row) => row.querySelector('dt')?.textContent?.startsWith('期刊'))
+    expect(journal?.querySelector('dt')?.textContent).toContain('已修改')
+    expect(journal?.querySelector('dd')?.textContent).toBe('Local journal')
+    expect(rows.find((row) => row.querySelector('dt')?.textContent === '作者')?.querySelector('dd')?.textContent).toBe('Ada')
+
+    // Cancel discards the edit and returns to the reading view.
+    await act(async () => button('编辑').click())
+    await change(inputFor('年份'), '2025')
+    await act(async () => button('取消').click())
+    expect(container.querySelector('.metadata-editor input')).toBeNull()
+    expect(container.textContent).toContain('2026')
+
+    // An unsaved draft reopens straight into the form after remounting.
+    await act(async () => button('编辑').click())
+    await change(inputFor('标题'), 'Draft title')
+    await act(async () => root.render(<Session>{null}</Session>))
+    await act(async () => root.render(<Session>{editor}</Session>))
+    expect(inputFor('标题').value).toBe('Draft title')
+
+    // Done saves pending edits and returns to the reading view once the save lands.
+    await act(async () => button('完成').click())
+    expect(updateMetadata).toHaveBeenCalledWith({ projectId, paperId, patch: { title: 'Draft title' } })
+    expect(inputFor('标题')).toBeDefined()
+    await act(async () => request.resolve({ ...overridden, title: 'Draft title', overrides: { ...overridden.overrides, title: 'Draft title' } }))
+    expect(container.querySelector('.metadata-editor input')).toBeNull()
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('已保存')
+  })
+
+  it('previews notes as sanitized Markdown and opens only web links externally', async () => {
+    const openExternal = vi.fn(async () => undefined)
+    window.litroot = transportFor({
+      notes: { read: async () => ({ ...noteDocument, content: '# Heading\n\n**bold** [web](https://example.test/a) [local](file:///etc/passwd)\n\n<script>alert(1)</script>' }) },
+      system: { openExternal }
+    } as unknown as LitRootBridge)
+    await act(async () => root.render(<Session><NoteEditor projectId={projectId} paperId={paperId} kind="paper" event={null} /></Session>))
+    await settle()
+    expect(container.querySelector('.note-textarea')).not.toBeNull()
+    await act(async () => button('预览').click())
+    const preview = container.querySelector('.note-preview')!
+    expect(container.querySelector('.note-textarea')).toBeNull()
+    expect(preview.querySelector('h1')?.textContent).toBe('Heading')
+    expect(preview.querySelector('strong')?.textContent).toBe('bold')
+    expect(preview.querySelector('script')).toBeNull()
+    const links = [...preview.querySelectorAll('a')]
+    await act(async () => links.find((link) => link.textContent === 'local')!.click())
+    expect(openExternal).not.toHaveBeenCalled()
+    await act(async () => links.find((link) => link.textContent === 'web')!.click())
+    expect(openExternal).toHaveBeenCalledWith('https://example.test/a')
+    await act(async () => button('编辑').click())
+    expect(container.querySelector<HTMLTextAreaElement>('.note-textarea')?.value).toContain('# Heading')
   })
 })

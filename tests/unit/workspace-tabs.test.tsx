@@ -164,6 +164,13 @@ async function waitFor<T>(read: () => T | null | undefined | false): Promise<T> 
   throw new Error('Timed out waiting for workspace state.')
 }
 
+/** The comfortable density folds authors into the title cell; column mechanics are tested on the full grid. */
+async function useCompactDensity(): Promise<void> {
+  const compact = await waitFor(() => container.querySelector<HTMLButtonElement>('.density-switch [aria-label="紧凑"]'))
+  await act(async () => compact.click())
+  expect(compact.getAttribute('aria-pressed')).toBe('true')
+}
+
 beforeEach(async () => {
   requests.length = 0
   exports.length = 0
@@ -405,11 +412,12 @@ describe('workspace tabs', () => {
   })
 
   it('resizes only the two columns beside an internal divider', async () => {
+    await useCompactDensity()
     const headers = await waitFor(() => {
       const values = [...container.querySelectorAll<HTMLElement>('.table-column-header')]
-      return values.length === 6 ? values : null
+      return values.length === 5 ? values : null
     })
-    const widths = [380, 220, 84, 220, 150, 150]
+    const widths = [380, 220, 84, 220, 150]
     headers.forEach((header, index) => {
       header.getBoundingClientRect = () => ({
         bottom: 34,
@@ -434,7 +442,7 @@ describe('workspace tabs', () => {
     })
 
     const resizingTracks = container.querySelector<HTMLElement>('.table-grid')?.style.gridTemplateColumns
-    expect(resizingTracks).toBe('420px 180px 84px 220px 150px 150px')
+    expect(resizingTracks).toBe('420px 180px 84px 220px 150px')
 
     await act(async () => {
       window.dispatchEvent(new MouseEvent('pointerup', { clientX: 140 }))
@@ -450,11 +458,12 @@ describe('workspace tabs', () => {
   })
 
   it('stops an internal column divider when either adjacent column reaches its minimum', async () => {
+    await useCompactDensity()
     const headers = await waitFor(() => {
       const values = [...container.querySelectorAll<HTMLElement>('.table-column-header')]
-      return values.length === 6 ? values : null
+      return values.length === 5 ? values : null
     })
-    const widths = [380, 220, 84, 220, 150, 150]
+    const widths = [380, 220, 84, 220, 150]
     headers.forEach((header, index) => {
       header.getBoundingClientRect = () => ({
         bottom: 34,
@@ -475,7 +484,7 @@ describe('workspace tabs', () => {
       window.dispatchEvent(new MouseEvent('pointermove', { clientX: -1000 }))
     })
     expect(container.querySelector<HTMLElement>('.table-grid')?.style.gridTemplateColumns)
-      .toBe('64px 536px 84px 220px 150px 150px')
+      .toBe('64px 536px 84px 220px 150px')
 
     await act(async () => {
       window.dispatchEvent(new MouseEvent('pointercancel'))
@@ -517,6 +526,10 @@ describe('workspace tabs', () => {
     expect(thirdRow.style.gridTemplateColumns).toContain('fr')
     expect(container.textContent).toContain('添加日期')
     expect(container.textContent).toContain('最后打开日期')
+    // Comfortable rows show the authors under the title instead of in their own column.
+    expect(thirdRow.querySelector('.paper-byline')?.textContent).toContain('Ada Researcher')
+    expect([...container.querySelectorAll('.table-column-header')].map((header) => header.textContent)).not.toContain('作者')
+    expect(container.querySelector('.selection-bar')?.textContent).toContain('已选 2 篇')
 
     await act(async () => {
       firstRow.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 20, clientY: 20 }))
@@ -579,6 +592,10 @@ it('returns to a valid page after a background result shrinks and distinguishes 
 it('retains metadata after closing a tab and protects unload without prompting on navigation', async () => {
   const confirm = vi.spyOn(window, 'confirm')
   await act(async () => container.querySelector('.paper-row')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+  // Metadata opens as a read-only view; editing is explicit.
+  expect(container.querySelector('.metadata-editor input')).toBeNull()
+  const edit = await waitFor(() => [...container.querySelectorAll<HTMLButtonElement>('.inspector-panel button')].find((button) => button.textContent === '编辑'))
+  await act(async () => edit.click())
   const title = container.querySelector<HTMLInputElement>('.metadata-editor input')!
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(title, 'Unsaved title')
@@ -619,5 +636,95 @@ it('supports menu navigation, grid sorting semantics and keyboard column resize 
   await act(async () => separator.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })))
   expect(Number(separator.getAttribute('aria-valuenow'))).toBe(width + 10)
   await act(async () => header.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true })))
-  expect(container.querySelector('[role="columnheader"]')?.textContent).toContain('作者')
+  // Authors live under the title in the comfortable density, so the title moves past the year column.
+  expect(container.querySelector('[role="columnheader"]')?.textContent).toContain('年份')
+})
+
+it('collapses the sidebar and inspector with shortcuts and remembers both', async () => {
+  const row = await waitFor(() => container.querySelector<HTMLElement>(`[data-paper-id="${PAPER_ONE}"]`))
+  await act(async () => row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+  await waitFor(() => container.querySelector('.reader-header h1')?.textContent === 'Alpha paper')
+  expect(container.querySelector('.project-sidebar')).not.toBeNull()
+  expect(container.querySelector('.inspector-panel')).not.toBeNull()
+
+  await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true })))
+  expect(container.querySelector('.project-sidebar')).toBeNull()
+  expect(container.querySelector('.sidebar-resizer')).toBeNull()
+  expect(window.localStorage.getItem('litroot.sidebar-open')).toBe('0')
+
+  await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', ctrlKey: true })))
+  expect(container.querySelector('.inspector-panel')).toBeNull()
+  expect(container.querySelector('.inspector-resizer')).toBeNull()
+  expect(window.localStorage.getItem('litroot.inspector-open')).toBe('0')
+
+  await act(async () => root.unmount())
+  root = createRoot(container)
+  await act(async () => root.render(<App />))
+  expect(container.querySelector('.project-sidebar')).toBeNull()
+  await act(async () => container.querySelector<HTMLButtonElement>('.topbar-sidebar-toggle')!.click())
+  expect(container.querySelector('.project-sidebar')).not.toBeNull()
+})
+
+it('starts with the inspector collapsed in a narrow window', async () => {
+  await act(async () => root.unmount())
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1180 })
+  root = createRoot(container)
+  await act(async () => root.render(<App />))
+  const row = await waitFor(() => container.querySelector<HTMLElement>(`[data-paper-id="${PAPER_ONE}"]`))
+  await act(async () => row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+  await waitFor(() => container.querySelector('.reader-header h1')?.textContent === 'Alpha paper')
+  expect(container.querySelector('.inspector-panel')).toBeNull()
+  const toggle = container.querySelector<HTMLButtonElement>('.inspector-toggle')!
+  expect(toggle.getAttribute('aria-pressed')).toBe('false')
+  await act(async () => toggle.click())
+  expect(container.querySelector('.inspector-panel')).not.toBeNull()
+})
+
+it('opens a paper and switches projects from the command palette', async () => {
+  await waitFor(() => container.querySelector(`[data-paper-id="${PAPER_ONE}"]`))
+  await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })))
+  const input = await waitFor(() => container.querySelector<HTMLInputElement>('.command-palette input'))
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Gamma')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(async () => { await new Promise((resolve) => window.setTimeout(resolve, 180)) })
+  expect(requests.at(-1)).toMatchObject({ projectId: PROJECT_ONE, query: 'Gamma', limit: 8 })
+  // The mock search ignores the query and returns both papers in title order.
+  expect((await waitFor(() => container.querySelector('.command-entry.active'))).textContent).toContain('Alpha paper')
+  await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
+  expect(container.querySelector('.command-entry.active')?.textContent).toContain('Gamma paper')
+  await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  await waitFor(() => container.querySelector('.reader-header h1')?.textContent === 'Gamma paper')
+  expect(container.querySelector('.command-palette')).toBeNull()
+
+  await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })))
+  const again = await waitFor(() => container.querySelector<HTMLInputElement>('.command-palette input'))
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(again, 'two')
+    again.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const project = await waitFor(() => [...container.querySelectorAll<HTMLElement>('.command-entry')].find((entry) => entry.textContent?.includes('Project Two')))
+  await act(async () => project.click())
+  await waitFor(() => container.querySelector('.project-entry.selected')?.textContent?.includes('Project Two'))
+  expect(container.querySelector('.library-main')).not.toBeNull()
+})
+
+it('reorders paper tabs by dragging', async () => {
+  for (const id of [PAPER_ONE, PAPER_THREE]) {
+    const row = await waitFor(() => container.querySelector<HTMLElement>(`[data-paper-id="${id}"]`))
+    await act(async () => row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    await act(async () => container.querySelector<HTMLButtonElement>('.home-tab')!.click())
+  }
+  const titles = () => [...container.querySelectorAll('.paper-tab')].map((tab) => tab.textContent)
+  expect(titles()).toEqual(['Alpha paper', 'Gamma paper'])
+  const [alpha, gamma] = container.querySelectorAll<HTMLElement>('.paper-tab')
+  const transfer = { effectAllowed: 'none', setData: () => undefined }
+  const drag = (type: string) => Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer: transfer })
+  await act(async () => {
+    gamma!.dispatchEvent(drag('dragstart'))
+    alpha!.dispatchEvent(drag('dragover'))
+    alpha!.dispatchEvent(drag('drop'))
+  })
+  expect(titles()).toEqual(['Gamma paper', 'Alpha paper'])
 })

@@ -7,7 +7,10 @@ import type {
   LibraryColumnKey,
   LibraryPreferences
 } from './library-preferences'
-import { reorderLibraryColumns } from './library-preferences'
+import { displayedLibraryColumns, reorderLibraryColumns } from './library-preferences'
+import { authorLine } from './PaperTitleHeader'
+import { Button } from './ui/Button'
+import { EmptyState } from './ui/EmptyState'
 import { MenuItem, MenuSeparator, PopupMenu, pointerMenuPosition } from './ui/Menu'
 
 interface LibraryTableProps {
@@ -28,6 +31,8 @@ interface LibraryTableProps {
   onReveal(paper: PaperListItem): void
   onBatchRefresh(papers: PaperListItem[], skippedCount: number): void
   onExport(paperIds: string[], includeImages: boolean): void
+  onAddPaper?(): void
+  onClearFilters?(): void
 }
 
 const COLUMN_LABELS: Record<LibraryColumnKey, string> = {
@@ -55,16 +60,45 @@ const SORTABLE_COLUMNS = new Set<PaperSortField>([
   'modifiedAt'
 ])
 
-function contentLabel(paper: PaperListItem): string {
-  if (paper.contentKind === 'fulltext') return '全文'
-  if (paper.contentKind === 'abstract_only') return '仅摘要'
-  return '仅元数据'
+export const CONTENT_LABELS: Record<PaperListItem['contentKind'], string> = {
+  fulltext: '全文',
+  abstract_only: '仅摘要',
+  metadata_only: '仅元数据'
 }
 
-function dateLabel(value: string | null): string {
+function contentLabel(paper: PaperListItem): string {
+  return CONTENT_LABELS[paper.contentKind] ?? CONTENT_LABELS.metadata_only
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+/** Compact relative date: 刚刚 / 5 分钟前 / 3 小时前 / 昨天 / 4 天前 / 3月12日 / 2023-03-12. */
+export function relativeDateLabel(value: string | null, now = new Date()): string {
   if (!value) return '—'
   const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? '—' : date.toLocaleString()
+  if (Number.isNaN(date.valueOf())) return '—'
+  const seconds = Math.round((now.valueOf() - date.valueOf()) / 1000)
+  if (seconds >= 0 && seconds < 60) return '刚刚'
+  if (seconds >= 0 && seconds < 3600) return `${Math.floor(seconds / 60)} 分钟前`
+  const startOfDay = (day: Date): number => new Date(day.getFullYear(), day.getMonth(), day.getDate()).valueOf()
+  const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000)
+  if (days === 0 && seconds >= 0) return `${Math.floor(seconds / 3600)} 小时前`
+  if (days === 1) return '昨天'
+  if (days > 1 && days < 7) return `${days} 天前`
+  if (date.getFullYear() === now.getFullYear()) return `${date.getMonth() + 1}月${date.getDate()}日`
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function fullDateLabel(value: string | null): string | undefined {
+  if (!value) return undefined
+  const date = new Date(value)
+  return Number.isNaN(date.valueOf()) ? undefined : date.toLocaleString()
+}
+
+function dateCell(value: string | null): React.ReactNode {
+  return <time dateTime={value ?? undefined} title={fullDateLabel(value)}>{relativeDateLabel(value)}</time>
 }
 
 export function libraryAuthorLine(authors: string[]): string {
@@ -73,7 +107,7 @@ export function libraryAuthorLine(authors: string[]): string {
   return authors.join('; ')
 }
 
-function cellValue(paper: PaperListItem, key: LibraryColumnKey): React.ReactNode {
+function cellValue(paper: PaperListItem, key: LibraryColumnKey, comfortable: boolean): React.ReactNode {
   if (key === 'title') {
     return (
       <>
@@ -81,6 +115,12 @@ function cellValue(paper: PaperListItem, key: LibraryColumnKey): React.ReactNode
           <FormattedTitle>{paper.title || '无标题'}</FormattedTitle>
           {paper.hasOverrides && <span className="override-dot" title="包含本地元数据修改" />}
         </span>
+        {comfortable && (
+          <span className="paper-byline">
+            <span className={`content-dot ${paper.contentKind}`} title={contentLabel(paper)} aria-label={contentLabel(paper)} role="img" />
+            <span>{authorLine(paper.authors)}</span>
+          </span>
+        )}
         {paper.searchSnippet && (
           <small className="table-search-snippet">
             {paper.searchSnippet.split(/(<mark>.*?<\/mark>)/gs).map((text, index) => text.startsWith('<mark>') && text.endsWith('</mark>') ? <mark key={index}>{text.slice(6, -7)}</mark> : text)}
@@ -97,10 +137,12 @@ function cellValue(paper: PaperListItem, key: LibraryColumnKey): React.ReactNode
   }
   if (key === 'doi') return paper.doi || '—'
   if (key === 'source') return paper.source || '—'
-  if (key === 'addedAt') return dateLabel(paper.addedAt)
-  if (key === 'lastOpenedAt') return dateLabel(paper.lastOpenedAt)
-  return dateLabel(paper.modifiedAt)
+  if (key === 'addedAt') return dateCell(paper.addedAt)
+  if (key === 'lastOpenedAt') return dateCell(paper.lastOpenedAt)
+  return dateCell(paper.modifiedAt)
 }
+
+const SKELETON_ROWS = Array.from({ length: 8 }, (_, index) => index)
 
 export function LibraryTable({
   items,
@@ -119,7 +161,9 @@ export function LibraryTable({
   onOpenOnline,
   onReveal,
   onBatchRefresh,
-  onExport
+  onExport,
+  onAddPaper,
+  onClearFilters
 }: LibraryTableProps) {
   const draggedColumn = useRef<LibraryColumnKey | null>(null)
   const [contextMenu, setContextMenu] = useState<{
@@ -131,7 +175,9 @@ export function LibraryTable({
   const [resizingWidths, setResizingWidths] = useState<Partial<Record<LibraryColumnKey, number>> | null>(null)
   const dragCleanup = useRef<(() => void) | null>(null)
   useEffect(() => () => dragCleanup.current?.(), [])
-  const visibleColumns = preferences.columns.filter((column) => column.visible)
+  const comfortable = preferences.density === 'comfortable'
+  const visibleColumns = displayedLibraryColumns(preferences)
+  const enabledColumnCount = preferences.columns.filter((column) => column.visible).length
   const gridTemplateColumns = visibleColumns.map((column) => (
     resizingWidths?.[column.key] === undefined ? `${column.width}fr` : `${resizingWidths[column.key]}px`
   )).join(' ')
@@ -280,6 +326,10 @@ export function LibraryTable({
       const selected = current.columns.find((column) => column.key === key)
       const visibleCount = current.columns.filter((column) => column.visible).length
       if (selected?.visible && visibleCount === 1) return current
+      if (selected?.visible && current.density === 'comfortable' &&
+        displayedLibraryColumns({ ...current, columns: current.columns.map((column) => column.key === key ? { ...column, visible: false } : column) }).every((column) => column.key === 'authors')) {
+        return current
+      }
       return {
         ...current,
         columns: current.columns.map((column) => (
@@ -292,7 +342,7 @@ export function LibraryTable({
   return (
     <div className="library-table-frame" aria-busy={loading}>
       <div className="library-table-scroll">
-        <div className="library-table" role="grid" aria-multiselectable="true" style={{ minWidth }} aria-label="文献列表">
+        <div className="library-table" data-density={preferences.density} role="grid" aria-multiselectable="true" style={{ minWidth }} aria-label="文献列表">
           <div className="table-header" role="rowgroup">
             <div className="table-grid" role="row" style={{ gridTemplateColumns }}>
               {visibleColumns.map((column, index) => {
@@ -301,7 +351,7 @@ export function LibraryTable({
                 const rightColumn = visibleColumns[index + 1]
                 return (
                   <div
-                    className={`table-column-header ${active ? 'sorted' : ''}`}
+                    className={`table-column-header ${column.key} ${active ? 'sorted' : ''}`}
                     draggable
                     key={column.key}
                     onDragStart={() => { draggedColumn.current = column.key }}
@@ -394,11 +444,25 @@ export function LibraryTable({
               >
                 {visibleColumns.map((column) => (
                   <div className={`paper-cell ${column.key}`} key={column.key} role="gridcell">
-                    {cellValue(paper, column.key)}
+                    {cellValue(paper, column.key, comfortable)}
                   </div>
                 ))}
               </div>
             ))}
+            {loading && items.length === 0 && (
+              <div className="table-skeleton" role="status" aria-label="正在载入文献…">
+                {SKELETON_ROWS.map((row) => (
+                  <div className="skeleton-row" key={row} style={{ gridTemplateColumns }}>
+                    {visibleColumns.map((column) => (
+                      <span className={`skeleton-cell ${column.key}`} key={column.key}>
+                        <span className="skeleton-bar" />
+                        {column.key === 'title' && comfortable && <span className="skeleton-bar short" />}
+                      </span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -410,11 +474,12 @@ export function LibraryTable({
             <label key={column.key}>
               <input
                 checked={column.visible}
-                disabled={column.visible && visibleColumns.length === 1}
+                disabled={column.visible && enabledColumnCount === 1}
                 onChange={() => toggleColumn(column.key)}
                 type="checkbox"
               />
               <span>{COLUMN_LABELS[column.key]}</span>
+              {column.key === 'authors' && comfortable && <em>舒适模式下显示在标题下方</em>}
             </label>
           ))}
           <small>拖动表头排序，拖动分隔线调整宽度。</small>
@@ -452,13 +517,38 @@ export function LibraryTable({
         )
       })()}
       {!loading && items.length === 0 && (
-        <div className="table-empty">
-          <Icon name={filtered ? 'search' : 'book'} size={30} />
-          <strong>{filtered ? '没有匹配的文献' : '这个项目还没有文献'}</strong>
-          <span>{filtered ? '尝试其他关键词或清空筛选条件。' : '使用右上角的“添加文献”开始构建文献库。'}</span>
-        </div>
+        <EmptyState
+          className="table-empty"
+          art={filtered ? 'search' : 'shelf'}
+          title={filtered ? '没有匹配的文献' : '这个项目还没有文献'}
+          description={filtered ? '换个关键词试试，或清空筛选条件。' : '按 DOI、URL 或标题抓取论文，抓取结果会归档到项目目录并出现在这里。'}
+          actions={filtered
+            ? onClearFilters && <Button onClick={onClearFilters}>清空筛选</Button>
+            : onAddPaper && <Button variant="primary" icon="add" onClick={onAddPaper}>添加文献</Button>}
+        />
       )}
-      {loading && items.length === 0 && <div className="table-loading">正在载入文献…</div>}
+      {selectedPaperIds.length > 1 && (() => {
+        const chosen = items.filter((item) => selected.has(item.id))
+        const refreshable = chosen.filter((paper) => Boolean(paper.doi))
+        return (
+          <div className="selection-bar" role="toolbar" aria-label="批量操作">
+            <strong>已选 {selectedPaperIds.length} 篇</strong>
+            <span className="selection-bar-divider" aria-hidden="true" />
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="refresh"
+              disabled={refreshable.length === 0}
+              title={refreshable.length < chosen.length ? `${chosen.length - refreshable.length} 篇缺少 DOI，将被跳过` : undefined}
+              onClick={() => onBatchRefresh(refreshable, chosen.length - refreshable.length)}
+            >批量刷新</Button>
+            <Button size="sm" variant="ghost" icon="download" onClick={() => onExport(selectedPaperIds, false)}>导出文本</Button>
+            <Button size="sm" variant="ghost" onClick={() => onExport(selectedPaperIds, true)}>导出含图片</Button>
+            <span className="selection-bar-divider" aria-hidden="true" />
+            <Button size="sm" variant="ghost" onClick={() => onSelectionChange([], selectedPaperId, '')}>取消选择</Button>
+          </div>
+        )
+      })()}
     </div>
   )
 }

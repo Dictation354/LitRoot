@@ -95,25 +95,37 @@ export function useThemeShortcut(): void {
 /* ------------------------------------------------------------------------------------------------
  * Reader palette
  *
- * Independent of the application theme: 米黄护眼 keeps a warm paper page even in dark mode. Stored in
- * localStorage, which is shared by every renderer window and synchronised through `storage` events.
+ * Independent of the application theme: 纸白 stays light and 米黄 stays warm even in dark mode, 夜读 stays
+ * dark in light mode. `default` follows the application theme and is never written, so clearing the key
+ * returns to it. Stored in localStorage, which is shared by every renderer window and synchronised
+ * through `storage` events.
  * ---------------------------------------------------------------------------------------------- */
 
-export type ReaderPalette = 'default' | 'sepia'
+export type ReaderPalette = 'default' | 'paper' | 'sepia' | 'night'
+
+/** The explicit palettes offered in the reader toolbar, in display order. */
+export const READER_PALETTES: Array<Exclude<ReaderPalette, 'default'>> = ['paper', 'sepia', 'night']
 
 export const READER_PALETTE_KEY = 'litroot.reader-palette'
 
 export const READER_PALETTE_LABELS: Record<ReaderPalette, string> = {
   default: '跟随主题',
-  sepia: '米黄护眼'
+  paper: '纸白',
+  sepia: '米黄',
+  night: '夜读'
 }
 
 const paletteListeners = new Set<() => void>()
 let paletteCache: ReaderPalette | null = null
 
+function isStoredPalette(value: string | null): value is Exclude<ReaderPalette, 'default'> {
+  return (READER_PALETTES as Array<string | null>).includes(value)
+}
+
 function readPalette(): ReaderPalette {
   try {
-    return window.localStorage.getItem(READER_PALETTE_KEY) === 'sepia' ? 'sepia' : 'default'
+    const stored = window.localStorage.getItem(READER_PALETTE_KEY)
+    return isStoredPalette(stored) ? stored : 'default'
   } catch {
     return 'default'
   }

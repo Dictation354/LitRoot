@@ -1,0 +1,220 @@
+/*
+ * UI primitives. Each block corresponds to a component in src/renderer/src/ui/.
+ * Feature styles (components layer) may position these but should not restyle their states.
+ */
+@layer ui {
+  /* ---- Button ---------------------------------------------------------------------------- */
+  .btn {
+    --btn-bg: var(--control-bg);
+    --btn-fg: var(--ink-1);
+    --btn-border: var(--control-border);
+    --btn-bg-hover: var(--control-hover);
+    --btn-border-hover: var(--control-border-hover);
+    position: relative;
+    height: var(--control-h);
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--btn-border);
+    border-radius: var(--radius-sm);
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    font-size: var(--fs-md);
+    font-weight: var(--weight-medium);
+    line-height: 1;
+    white-space: nowrap;
+    user-select: none;
+    transition:
+      background-color var(--duration-fast) var(--ease),
+      border-color var(--duration-fast) var(--ease),
+      color var(--duration-fast) var(--ease),
+      box-shadow var(--duration-fast) var(--ease);
+  }
+  .btn:hover:not(:disabled) { background: var(--btn-bg-hover); border-color: var(--btn-border-hover); }
+  .btn:active:not(:disabled) { background: var(--pressed); }
+  .btn:disabled { opacity: .45; }
+  .btn > svg { color: currentColor; opacity: .8; }
+
+  .btn-secondary { box-shadow: var(--shadow-xs); }
+
+  .btn-primary {
+    --btn-bg: var(--accent);
+    --btn-fg: var(--on-accent);
+    --btn-border: var(--accent);
+    --btn-bg-hover: var(--accent-hover);
+    --btn-border-hover: var(--accent-hover);
+    box-shadow: var(--shadow-xs);
+  }
+  .btn-primary:active:not(:disabled) { background: var(--accent-hover); box-shadow: none; }
+  .btn-primary > svg { opacity: 1; }
+
+  .btn-danger {
+    --btn-bg: var(--danger);
+    --btn-fg: light-dark(#fff, #1b0f0b);
+    --btn-border: var(--danger);
+    --btn-bg-hover: var(--danger-hover);
+    --btn-border-hover: var(--danger-hover);
+  }
+  .btn-danger:active:not(:disabled) { background: var(--danger-hover); }
+
+  .btn-ghost {
+    --btn-bg: transparent;
+    --btn-border: transparent;
+    --btn-bg-hover: var(--hover);
+    --btn-border-hover: transparent;
+    --btn-fg: var(--ink-2);
+  }
+  .btn-ghost:hover:not(:disabled) { color: var(--ink-1); }
+
+  /* Inline text action: accent-coloured, no chrome until hovered. */
+  .btn-link {
+    --btn-bg: transparent;
+    --btn-border: transparent;
+    --btn-bg-hover: var(--accent-tint);
+    --btn-border-hover: transparent;
+    --btn-fg: var(--accent-ink);
+    height: auto;
+    min-height: 22px;
+    padding: 2px var(--space-1);
+    margin-inline: calc(var(--space-1) * -1);
+    border-radius: var(--radius-xs);
+    font-weight: var(--weight-medium);
+  }
+  .btn-link.btn-danger-text { --btn-fg: var(--danger); --btn-bg-hover: var(--danger-wash); }
+
+  .btn-sm { height: var(--control-h-sm); padding: 0 var(--space-2); font-size: var(--fs-sm); gap: 5px; }
+  .btn-lg { height: var(--control-h-lg); padding: 0 var(--space-5); font-size: var(--fs-lg); }
+  .btn-block { width: 100%; }
+
+  /* Square icon-only button; label is exposed through aria-label and title. */
+  .btn-icon { width: var(--control-h); padding: 0; }
+  .btn-icon.btn-sm { width: var(--control-h-sm); }
+  .btn-icon.btn-lg { width: var(--control-h-lg); }
+  .btn-icon > svg { opacity: 1; }
+
+  .btn[aria-pressed="true"], .btn.is-active {
+    --btn-bg: var(--accent-wash);
+    --btn-bg-hover: var(--accent-wash);
+    --btn-border: color-mix(in srgb, var(--accent) 45%, transparent);
+    --btn-border-hover: var(--accent);
+    --btn-fg: var(--accent-ink);
+  }
+
+  /* ---- Segmented control --------------------------------------------------------------------- */
+  .segmented {
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-sm);
+    background: var(--pressed);
+  }
+  .segmented button {
+    height: 24px;
+    min-width: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-xs);
+    color: var(--ink-3);
+    font-size: var(--fs-sm);
+    font-weight: var(--weight-medium);
+  }
+  .segmented button:hover:not(:disabled) { color: var(--ink-1); }
+  .segmented button[aria-pressed="true"] {
+    background: var(--raised);
+    color: var(--ink-1);
+    box-shadow: var(--shadow-xs), 0 0 0 1px light-dark(rgb(40 36 28 / 6%), rgb(255 255 255 / 4%));
+  }
+
+  /* ---- Badge and status dot ---------------------------------------------------------------- */
+  .badge {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 5px;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: var(--radius-pill);
+    background: var(--pressed);
+    color: var(--ink-2);
+    font-size: var(--fs-xs);
+    font-weight: var(--weight-medium);
+    line-height: 1;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .badge-accent { background: var(--accent-wash); color: var(--accent-ink); }
+  .badge-warning { background: var(--warning-wash); color: var(--warning); }
+  .badge-danger { background: var(--danger-wash); color: var(--danger); }
+  .badge-info { background: var(--info-wash); color: var(--info); }
+  .badge-outline { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
+
+  .status-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--ink-3); }
+  .status-dot.accent { background: var(--accent); }
+  .status-dot.warning { background: var(--warning); }
+  .status-dot.danger { background: var(--danger); }
+
+  /* ---- Keyboard hint ----------------------------------------------------------------------- */
+  .kbd {
+    display: inline-flex;
+    align-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border: 1px solid var(--rule-strong);
+    border-bottom-width: 2px;
+    border-radius: var(--radius-xs);
+    color: var(--ink-3);
+    font-family: var(--font-ui);
+    font-size: var(--fs-xs);
+    line-height: 1;
+  }
+
+  /* ---- Empty state ------------------------------------------------------------------------- */
+  .empty-state {
+    height: 100%;
+    min-height: 300px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-7);
+    color: var(--ink-3);
+    text-align: center;
+  }
+  .empty-state.compact { min-height: 120px; gap: var(--space-1); font-size: var(--fs-sm); }
+  .empty-state .brand-mark { margin-bottom: var(--space-2); }
+  .empty-state h2 {
+    margin: 0;
+    color: var(--ink-1);
+    font-family: var(--font-serif);
+    font-size: var(--fs-xl);
+    font-weight: var(--weight-semibold);
+  }
+  .empty-state p { max-width: 420px; margin: 0; line-height: 1.6; }
+  .empty-state .button-row { justify-content: center; margin-top: var(--space-2); }
+  .empty-state .empty-state-hint { margin-top: var(--space-2); color: var(--ink-3); font-size: var(--fs-sm); }
+  .empty-state .empty-state-hint .kbd { margin-inline: 2px; vertical-align: 1px; }
+
+  /* ---- Screen-reader-only text ------------------------------------------------------------- */
+  .visually-hidden {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ---- Brand line art ---------------------------------------------------------------------- */
+  .illustration { color: var(--rule-strong); margin-bottom: var(--space-2); }
+  .illustration .illustration-leaf { color: var(--accent); fill: var(--accent-tint); stroke: var(--accent); }
+}
