@@ -10,11 +10,11 @@ import { initializeProject } from '../../src/service/project-layout.js'
 import { LitRootProject } from '../../src/service/project.js'
 import { writePaper } from '../helpers.js'
 
-const goldenUrl = new URL('../fixtures/paper-fetch-7.6.2/extracted.md', import.meta.url)
+const goldenUrl = new URL('../fixtures/paper-fetch-8.4.0/extracted.md', import.meta.url)
 
-describe('paper-fetch 7.6.2 publication years', () => {
+describe('paper-fetch 8.4.0 publication years', () => {
   it('imports the real golden into the SQLite year column, FTS and library filters', async () => {
-    const sandbox = await mkdtemp(join(tmpdir(), 'litroot-fetch-762-'))
+    const sandbox = await mkdtemp(join(tmpdir(), 'litroot-year-'))
     let project: LitRootProject | undefined
     let database: DatabaseSync | undefined
     try {
@@ -49,7 +49,7 @@ describe('paper-fetch 7.6.2 publication years', () => {
     { name: 'numeric year override', overrides: { year: 2024 } as MetadataOverrides, year: 2024 },
     { name: 'explicitly cleared year', overrides: { year: '' } as MetadataOverrides, year: null }
   ])('refreshes a legacy cache on restart and preserves $name', async ({ overrides, year }) => {
-    const sandbox = await mkdtemp(join(tmpdir(), 'litroot-fetch-762-cache-'))
+    const sandbox = await mkdtemp(join(tmpdir(), 'litroot-year-cache-'))
     let project: LitRootProject | undefined
     let database: DatabaseSync | undefined
     try {

@@ -25,7 +25,7 @@ Electron 仅负责窗口、运行环境选择、安全 IPC 和受限图片协议
 
 - Windows 11 x64、Linux x64，或 macOS 15+ Apple Silicon；
 - 本机模式安装对应平台的官方 `paper-fetch`；Node.js 已由 LitRoot 内置；
-- WSL 模式需要 WSL2，并在所选发行版内安装 Node.js 24.15+（24.x）或 26.x，以及官方 `paper-fetch`。
+- WSL 模式需要 WSL2，并在所选发行版内安装 Node.js 24.23.0+（24.x）或 26.14.0+（26.x），以及官方 `paper-fetch`。
 
 公式由 `src/shared/markdown-math.mjs` 同步渲染：HTML 白名单清理后输出本地 SVG 和辅助 MathML，无需 CDN。引擎、TeX 字库、mhchem 和 bbm 字形扩展均固定为 4.1.3；每篇文档独立维护宏与错误。失败公式局部显示源 TeX 和错误提示，其余正文继续渲染。Markdown 定界规则与源 TeX 保持原样，不配置公式专用宏别名。
 
@@ -70,15 +70,15 @@ LitRoot 不复制抓取逻辑。普通单篇使用 `paper-fetch fetch --query` �
 
 单篇、批量及两种刷新入口都逐项展示中文阶段、阶段耗时、当前轮次的正文图/公式/表格图计数与取消按钮。取消请求先显示“取消中”，执行端确认后显示“已取消”，其余论文继续；进入“验收归档”的结果会完成归档事务。汇总按“已结束 X/N”分别统计成功、降级、失败、受限、需要操作和取消。顶层 `status=ok` 不等于全文完成；摘要和 metadata 结果最多为 `limited`。
 
-LitRoot 要求 **paper-fetch 7.0.1 或更高正式版本**，并支持 `--progress jsonl` 和 `--control-stdin`。依赖诊断及创建/恢复按显式配置、目标环境的 `PATH`、Unix 的 `~/.local/bin/paper-fetch` 查找，并使用同一兼容性检查；旧版、无法识别的版本、预发行版或能力缺失时提示升级，任务不会被创建或重置，已有文献和历史任务仍可查看。
+LitRoot 要求 **paper-fetch 8.4.0 或更高正式版本**，并支持 `--progress jsonl` 和 `--control-stdin`。依赖诊断及创建/恢复按显式配置、目标环境的 `PATH`、Unix 的 `~/.local/bin/paper-fetch` 查找，并使用同一兼容性检查；旧版、无法识别的版本、预发行版或能力缺失时提示升级，任务不会被创建或重置，已有文献和历史任务仍可查看。
 
-Windows 官方 `.cmd` 入口转为 Python 启动时，会继承安装目录的 `offline.env`；安装包包含独立 Node 时，还会补齐指向它的 `MATHML_TO_LATEX_NODE_BIN` 和 `PLAYWRIGHT_NODEJS_PATH` 默认值。已有非空环境设置优先。诊断与抓取使用相同环境，`.exe`、Linux/macOS 和 WSL 不推断该 Windows 配置位置。
+Windows 官方 `.cmd` 入口转为 Python 启动时，会继承安装目录的 `offline.env`，并为包内 Node 设置 `MATHML_TO_LATEX_NODE_BIN` 和 `PLAYWRIGHT_NODEJS_PATH` 默认值。已有非空环境设置优先。诊断与抓取使用相同环境，`.exe`、Linux/macOS 和 WSL 不推断该 Windows 配置位置。
 
 抓取“详情”保留来源、获取路线、错误码、降级原因和资产/内容质量摘要。人工认证命令只在引擎声明支持该 provider 时提供复制入口，不自动登录。限流或批量停止造成的“未调度”与“已取消”分别计数，都可通过“继续未完成项”重试；成功归档条目保留。
 
 所有新结果先写入 `.litroot/tmp/`。每篇完成后立即独立验收、归档并更新文献列表，无需等待整批结束。取消项的部分产物留在暂存区，不入库；取消刷新保留旧全文，可显式“从 manifest 恢复”重新执行取消项。LitRoot 复核身份、可信 frontmatter、内容级别、资产边界、实际路径和 SHA-256 后再归档。刷新结果不是全文或资产验收失败时，旧正文保持不变；笔记和元数据覆盖永远不会被刷新替换。
 
-恢复时按当次运行的 ID、序号和查询核对结果。终态事件和最终 JSONL 缺项时，从暂存区的逐篇 manifest 或回执恢复。只剩内部 `body.md` 快照时也可归档，图片链接会改写为该论文的归档路径。归档完成以正文进入索引为准。
+恢复时核对条目序号和查询。v3 manifest 提供引擎运行 ID，v2 紧凑回执通过本次执行的交付路径确认归属。只有旧版临时结果的未归档条目可以重新抓取。终态事件和最终 JSONL 缺项时，从暂存区的逐篇 manifest 或回执恢复。只剩内部 `body.md` 快照时也可归档，图片链接会改写为该论文的归档路径。归档完成以正文进入索引为准。
 
 ## 安全边界
 
@@ -92,7 +92,7 @@ Windows 官方 `.cmd` 入口转为 Python 启动时，会继承安装目录的 `
 ## 开发
 
 ```bash
-corepack enable
+npm install --global pnpm@12.25.1
 pnpm install --frozen-lockfile
 pnpm test
 pnpm run typecheck
@@ -100,7 +100,7 @@ pnpm run build
 pnpm dev
 ```
 
-开发与构建支持 Node.js 24.15+（24.x）和 26.x，默认版本见 [.node-version](.node-version)。生成各平台安装包：
+开发与构建支持 Node.js 24.23.0+（24.x）和 26.14.0+（26.x），默认版本见 [.node-version](.node-version)。生成各平台安装包：
 
 ```bash
 pnpm run package:win

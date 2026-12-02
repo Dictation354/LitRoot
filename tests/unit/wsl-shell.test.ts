@@ -55,12 +55,12 @@ describe('WSL diagnostic output', () => {
   })
 
   it('accepts supported Node 24 and 26 releases', () => {
-    expect(supportedNode('v24.15.0')).toBe(true)
-    expect(supportedNode('v24.17.0')).toBe(true)
-    expect(supportedNode('v26.0.0')).toBe(true)
-    expect(supportedNode('v26.13.0')).toBe(true)
-    expect(supportedNode('26.13.0')).toBe(true)
-    expect(supportedNode('v24.14.9')).toBe(false)
+    expect(supportedNode('v24.23.0')).toBe(true)
+    expect(supportedNode('v24.23.1')).toBe(true)
+    expect(supportedNode('v26.13.99')).toBe(false)
+    expect(supportedNode('v26.14.0')).toBe(true)
+    expect(supportedNode('26.14.1')).toBe(true)
+    expect(supportedNode('v24.22.99')).toBe(false)
     expect(supportedNode('v25.0.0')).toBe(false)
     expect(supportedNode('v27.0.0')).toBe(false)
     expect(supportedNode(null)).toBe(false)

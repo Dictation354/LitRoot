@@ -1,6 +1,6 @@
 import { decodeImagePng, needsImageDecoder } from '../image-decoder.js'
 import { renderSvgPng } from '../svg-image.js'
-import { BrowserWindow, clipboard, ipcMain, nativeImage, shell, type IpcMainInvokeEvent } from 'electron'
+import { BrowserWindow, ClipboardItem, clipboard, ipcMain, nativeImage, shell, type IpcMainInvokeEvent } from 'electron'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createWriteStream } from 'node:fs'
 import { Readable } from 'node:stream'
@@ -85,7 +85,7 @@ export function registerIpc(
   ipcMain.handle(IPC.systemPickProjectPath, trusted((_event, value) =>
     controller.pickProjectPath(BrowserWindow.fromWebContents(_event.sender)!, runtimeTargetSchema.parse(value))))
   ipcMain.handle(IPC.systemOpenExternal, trusted(async (_event, value) => {
-    const url = z.string().url().parse(value)
+    const url = z.url().parse(value)
     const parsed = new URL(url)
     if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
       throw new Error('只允许打开无内嵌凭据的 HTTP(S) 地址。')
@@ -93,7 +93,7 @@ export function registerIpc(
     await shell.openExternal(parsed.toString())
   }))
   ipcMain.handle(IPC.systemCopyText, trusted((_event, value) => {
-    clipboard.writeText(z.string().max(2_000_000).parse(value))
+    return clipboard.writeText(z.string().max(2_000_000).parse(value))
   }))
 
   if (theme) {
@@ -158,7 +158,8 @@ export function registerIpc(
     }
     const image = nativeImage.createFromBuffer(bytes)
     if (image.isEmpty()) throw new Error('无法解码这张图片。')
-    clipboard.writeImage(image)
+    const blob = new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' })
+    await clipboard.write([new ClipboardItem({ 'image/png': blob })])
   }))
   ipcMain.handle(IPC.papersOpenImage, trusted(async (_event, projectValue, paperValue, sourceValue) => {
     const projectId = identifier.parse(projectValue)

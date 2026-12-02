@@ -76,6 +76,7 @@ describe('project lifecycle', () => {
     const { projectPath, project } = await fixture()
     await writePaper(projectPath, 'first.md', paperMarkdown({ title: 'First title', doi: '10.4242/watch' }))
     await project.start()
+    expect(project.summary()).toMatchObject({ status: 'ready', paperCount: 1 })
     expect(project.search({ projectId: project.layout.id, query: 'First' }).total).toBe(1)
 
     const paperPath = join(projectPath, 'papers', 'first.md')
@@ -84,6 +85,8 @@ describe('project lifecycle', () => {
 
     await unlink(paperPath)
     await waitFor(() => project.search({ projectId: project.layout.id }).total === 0)
+    await project.scan()
+    expect(project.summary()).toMatchObject({ status: 'empty', paperCount: 0 })
     await project.close()
   })
 

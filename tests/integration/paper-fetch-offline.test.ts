@@ -10,16 +10,15 @@ import { initializeProject } from '../../src/service/project-layout.js'
 import { LitRootProject } from '../../src/service/project.js'
 import { waitFor, writePaper, paperMarkdown } from '../helpers.js'
 
-const source = process.env.LITROOT_PAPER_FETCH_841_SOURCE
 const python = process.env.LITROOT_PAPER_FETCH_PYTHON
-const entry = fileURLToPath(new URL('../fixtures/paper-fetch-7.3.4/offline-cli.py', import.meta.url))
+const entry = fileURLToPath(new URL('../fixtures/paper-fetch-offline.py', import.meta.url))
 
-async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'litroot-841-'))
+async function fixture(source: string) {
+  const root = await mkdtemp(join(tmpdir(), 'litroot-cli-'))
   const layout = await initializeProject(root)
   const command = {
     executable: python!, prefixArgs: [entry],
-    envDefaults: { LITROOT_PAPER_FETCH_SOURCE: source!, LITROOT_CONTRACT_ROOT: root, LITROOT_CONTRACT_FAULT: 'delivery' }
+    envDefaults: { LITROOT_PAPER_FETCH_SOURCE: source, LITROOT_CONTRACT_ROOT: root, LITROOT_CONTRACT_FAULT: 'delivery' }
   }
   const project = new LitRootProject(layout, new ServiceEventBus(), command)
   await project.start()
@@ -31,9 +30,25 @@ async function terminal(project: LitRootProject, runId: string) {
   return project.fetch.get(runId)
 }
 
-describe.skipIf(!source || !python)('paper-fetch 8.4.1 offline CLI', () => {
-  it('archives a mixed batch with comments, a snapshot, image collisions and no DOI field', async () => {
-    const { root, layout, project } = await fixture()
+describe.each([
+  ['8.4.0', process.env.LITROOT_PAPER_FETCH_840_SOURCE],
+  ['8.4.1', process.env.LITROOT_PAPER_FETCH_841_SOURCE]
+] as const)('paper-fetch %s offline CLI', (version, source) => {
+  it.skipIf(!source || !python)('runs the tagged CLI and archives a single paper', async () => {
+    const { root, layout, project } = await fixture(source!)
+    try {
+      const run = await project.fetch.create({ projectId: layout.id, inputs: ['10.5555/complete'] })
+      expect((await terminal(project, run.id)).items[0]?.state).toBe('complete')
+      const manifest = JSON.parse(await readFile(join(layout.runs, `${run.id}.paper-fetch.json`), 'utf8'))
+      expect(manifest).toMatchObject({ schema_version: 3, tool_version: version })
+    } finally {
+      await project.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(!source || !python)('archives a mixed batch with comments, a snapshot, image collisions and no DOI field', async () => {
+    const { root, layout, project } = await fixture(source!)
     try {
       const queries = ['10.5555/ordinary-asset', '10.5555/snapshot-asset', '10.5555/no-doi-markdown']
       const run = await project.fetch.create({
@@ -71,8 +86,8 @@ describe.skipIf(!source || !python)('paper-fetch 8.4.1 offline CLI', () => {
     }
   }, 30_000)
 
-  it('recovers a durable item without its terminal event or batch JSONL and retries only the other item', async () => {
-    const { root, layout, project, command } = await fixture()
+  it.skipIf(!source || !python).each(['manifest', 'receipt'])('recovers the durable %s and retries only the other item', async (evidence) => {
+    const { root, layout, project, command } = await fixture(source!)
     let reopened: LitRootProject | undefined
     try {
       const inputs = ['10.5555/interruption-first', '10.5555/interruption-second']
@@ -83,6 +98,13 @@ describe.skipIf(!source || !python)('paper-fetch 8.4.1 offline CLI', () => {
       const outputs = await readdir(layout.runs)
       expect(outputs.some((name) => name.endsWith('.results.jsonl'))).toBe(false)
       await project.close()
+      if (evidence === 'receipt') {
+        const directory = join(layout.temporary, run.id, '.paper-fetch-results', interrupted.engineRunId!, '1')
+        const receipt = JSON.parse(await readFile(join(directory, 'receipt.json'), 'utf8'))
+        expect(receipt).toMatchObject({ schema_version: 2, index: 1, query: inputs[0] })
+        expect(receipt).not.toHaveProperty('run_id')
+        await rm(join(directory, 'manifest.json'))
+      }
       // Model a service exit before the app manifest recorded the archival result.
       await writeFile(run.manifestPath, JSON.stringify({ ...interrupted, state: 'running', items: run.items }))
       reopened = new LitRootProject(layout, new ServiceEventBus(), command)
@@ -103,8 +125,8 @@ describe.skipIf(!source || !python)('paper-fetch 8.4.1 offline CLI', () => {
     }
   }, 30_000)
 
-  it('uses a query file for a long single reference and maps cancellation past comments', async () => {
-    const { root, layout, project } = await fixture()
+  it.skipIf(!source || !python)('uses a query file for a long single reference and maps cancellation past comments', async () => {
+    const { root, layout, project } = await fixture(source!)
     try {
       const long = `10.5555/long-test ${'detailed reference '.repeat(250)}`.trim()
       const run = await project.fetch.create({ projectId: layout.id, inputs: ['# comment', long] })
@@ -121,8 +143,8 @@ describe.skipIf(!source || !python)('paper-fetch 8.4.1 offline CLI', () => {
     }
   }, 30_000)
 
-  it('rolls back the previous Markdown and image when a refreshed revision fails indexing', async () => {
-    const { root, layout, project } = await fixture()
+  it.skipIf(!source || !python)('rolls back the previous Markdown and image when a refreshed revision fails indexing', async () => {
+    const { root, layout, project } = await fixture(source!)
     try {
       const inputs = ['10.5555/rollback-asset']
       const original = await project.fetch.create({ projectId: layout.id, inputs })

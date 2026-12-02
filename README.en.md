@@ -25,7 +25,7 @@ Prerequisites are diagnosed but never installed automatically:
 
 - Windows 11 x64, Linux x64, or macOS 15+ on Apple Silicon;
 - the official platform build of `paper-fetch` for native mode; Node.js is bundled with LitRoot;
-- WSL2 plus Node.js 24.15+ (24.x) or 26.x, and official `paper-fetch` inside the selected distribution for WSL mode.
+- WSL2 plus Node.js 24.23.0+ (24.x) or 26.14.0+ (26.x), and official `paper-fetch` inside the selected distribution for WSL mode.
 
 The shared `src/shared/markdown-math.mjs` engine synchronously renders local SVG and assistive MathML after HTML sanitization, without a CDN. MathJax, the TeX font, and the mhchem and bbm font extensions are pinned to 4.1.3. Macros and diagnostics are isolated per document; a failed formula displays its source TeX with an error tooltip while the remaining body renders. Markdown delimiters and source TeX are preserved, without formula-specific macro aliases.
 
@@ -74,11 +74,11 @@ New results first land in `.litroot/tmp/`. Identity, trusted front matter, conte
 
 Single and batch fetches and refreshes show stages, elapsed stage time, and asset counts for the current source/pass. Each result is validated and archived as soon as its terminal event arrives. Item cancellation first shows “cancelling” and becomes “cancelled” after engine confirmation; other inputs continue. Results already entering archival finish that transaction. Cancelled refreshes preserve existing full text, and cancelled partial output stays in staging until an explicit resume.
 
-LitRoot requires **paper-fetch 7.0.1 or a later stable release**, with `--progress jsonl` and `--control-stdin`. Diagnostics and create/resume use the same check and lookup order. Explicit configuration takes precedence, followed by the target runtime's `PATH` and the official Unix path `~/.local/bin/paper-fetch`. Older, unrecognized, prerelease or capability-incomplete engines receive an upgrade message before any task is created or reset. Existing papers and historical tasks remain readable.
+LitRoot requires **paper-fetch 8.4.0 or a later stable release**, with `--progress jsonl` and `--control-stdin`. Diagnostics and create/resume use the same check and lookup order. Explicit configuration takes precedence, followed by the target runtime's `PATH` and the official Unix path `~/.local/bin/paper-fetch`. Older, unrecognized, prerelease or capability-incomplete engines receive an upgrade message before any task is created or reset. Existing papers and historical tasks remain readable.
 
-When converting the official Windows `.cmd` launcher to its Python entry point, LitRoot supplies the installation’s `offline.env` as the default `PAPER_FETCH_ENV_FILE`. If the installation includes a separate Node runtime, it also supplies `MATHML_TO_LATEX_NODE_BIN` and `PLAYWRIGHT_NODEJS_PATH` defaults pointing to it. Nonempty user settings take precedence; diagnostics and fetching share the environment. Native `.exe`, Linux/macOS and WSL entries do not infer a Windows installation path.
+When converting the official Windows `.cmd` launcher to its Python entry point, LitRoot supplies the installation’s `offline.env` as the default `PAPER_FETCH_ENV_FILE`. It also supplies `MATHML_TO_LATEX_NODE_BIN` and `PLAYWRIGHT_NODEJS_PATH` defaults pointing to the bundled Node executable. Nonempty user settings take precedence; diagnostics and fetching share the environment. Native `.exe`, Linux/macOS and WSL entries do not infer a Windows installation path.
 
-Recovery checks the engine run ID, item index, and query. Missing terminal events or final JSONL entries are recovered from per-paper manifests or receipts in staging. If only `body.md` is available, LitRoot archives the snapshot and rewrites its image paths. Archival succeeds once the paper is indexed.
+Recovery checks the item index and query against the current execution. A v3 manifest supplies the engine run ID. A compact v2 receipt identifies that execution through its delivery path. Unarchived items with only earlier temporary formats can be fetched again. Missing terminal events or final JSONL entries are recovered from per-paper manifests or receipts in staging. If only `body.md` is available, LitRoot archives the snapshot and rewrites its image paths. Archival succeeds once the paper is indexed.
 
 Task details retain source, acquisition route, error codes, fallback reasons and asset/content quality summaries. A copyable manual authentication command appears only for providers declared by the engine; LitRoot never logs in automatically. Unscheduled items caused by rate limits or batch stops are counted separately from cancellations and can be retried with unfinished items. Successfully archived items remain intact.
 
@@ -93,10 +93,10 @@ Task details retain source, acquisition route, error codes, fallback reasons and
 
 ## Development
 
-Development and builds support Node.js 24.15+ (24.x) and 26.x; the default version is in [.node-version](.node-version).
+Development and builds support Node.js 24.23.0+ (24.x) and 26.14.0+ (26.x); the default version is in [.node-version](.node-version).
 
 ```bash
-corepack enable
+npm install --global pnpm@12.25.1
 pnpm install --frozen-lockfile
 pnpm test
 pnpm run typecheck

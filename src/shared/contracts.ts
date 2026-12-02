@@ -296,7 +296,7 @@ export const fetchItemSchema = z.object({
   index: z.number().int().positive(),
   query: z.string(),
   stage: fetchItemStageSchema,
-  stageStartedAt: z.string().datetime().nullable().default(null),
+  stageStartedAt: z.iso.datetime().nullable().default(null),
   assetProgress: fetchAssetProgressSchema.nullable().default(null),
   state: fetchItemStateSchema,
   attempt: z.number().int().positive(),

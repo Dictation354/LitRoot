@@ -1,6 +1,6 @@
 ---
-title: "Acceptance Article"
-doi: "10.1000/acceptance"
+title: "10.5555 limited"
+doi: "10.5555/limited"
 source: "elsevier_xml"
 acquisition:
   provider: "elsevier"
@@ -14,6 +14,6 @@ has_abstract: true
 token_estimate: 5
 ---
 
-# Acceptance Article
+# 10.5555 limited
 
 **Abstract.** Accepted abstract.

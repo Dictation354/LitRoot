@@ -8,9 +8,9 @@ import {
 } from '../../src/service/fetch-record.js'
 
 describe('paper-fetch record parsing', () => {
-  it.each([1, 2])('reads schema-v%i receipts and prefers primary Markdown over the internal body snapshot', (schemaVersion) => {
+  it('reads v2 receipts and prefers primary Markdown over the internal body snapshot', () => {
     const receipt = {
-      schema_version: schemaVersion, contract: 'paper-fetch/receipt', index: 2, status: 'completed',
+      schema_version: 2, contract: 'paper-fetch/receipt', index: 2, status: 'completed',
       identity: { doi: '10.4242/receipt', title: 'Receipt paper', canonical_landing_url: 'https://example.test/receipt' },
       acceptance: { overall: 'degraded', identity: 'resolved', content: 'fulltext',
         asset_summary: { local: 1, not_archived: 1 } },
@@ -26,12 +26,13 @@ describe('paper-fetch record parsing', () => {
       diagnostics: { assetSummary: { local: 1, not_archived: 1 }, warningCodes: ['asset_not_archived'] }
     })
     expect(parseTerminalRecord({ ...receipt, output_paths: ['/tmp/paper.json'] })?.outputPath).toBe(receipt.body_path)
-    expect(parseTerminalRecord({ ...receipt, contract: 'unrelated' })?.outputPath).toBeNull()
+    expect(parseTerminalRecord({ ...receipt, contract: 'unrelated' })).toBeNull()
+    expect(parseTerminalRecord({ ...receipt, schema_version: 1 })).toBeNull()
   })
 
-  it('reads current schema-v2 terminal records and nested failure statuses', () => {
+  it('reads current schema-v3 terminal records and nested failure statuses', () => {
     const record = parseTerminalRecord({
-      schema_version: 2,
+      schema_version: 3,
       index: 2,
       record_status: 'completed',
       error: null,
@@ -49,12 +50,12 @@ describe('paper-fetch record parsing', () => {
       contentKind: 'fulltext', outputPath: '/tmp/current.md', outputSha256: 'ABC123'
     })
     const failure = parseTerminalRecord({
-      record_status: 'failed', error: { status: 'no_access', reason: 'Authentication required' }
+      schema_version: 3, record_status: 'failed', error: { status: 'no_access', reason: 'Authentication required' }
     })!
     expect(failure.status).toBe('no_access')
     expect(actionRequired(failure)).toBe(true)
     expect(parseTerminalRecord({
-      record_status: 'aborted', error: { status: 'aborted', code: 'request_cancelled' }
+      schema_version: 3, record_status: 'aborted', error: { status: 'aborted', code: 'request_cancelled' }
     })?.status).toBe('cancelled')
   })
 
@@ -76,6 +77,7 @@ describe('paper-fetch record parsing', () => {
     const record = parseTerminalRecord({
       index: 2,
       attempt: 3,
+      schema_version: 3,
       status: 'ok',
       acceptance: {
         overall: 'degraded',
@@ -104,7 +106,7 @@ describe('paper-fetch record parsing', () => {
     expect(parseJsonLines('{"status":"ok"}\nnot-json\n{"status":"failed"}\n')).toHaveLength(2)
     expect(parseManifestDocument('{"results":[{"status":"ok"}]}')).toEqual([{ status: 'ok' }])
     expect(parseManifestDocument('- status: ambiguous\n')).toEqual([{ status: 'ambiguous' }])
-    const record = parseTerminalRecord({ status: 'challenge', provider: 'test' })!
+    const record = parseTerminalRecord({ schema_version: 3, status: 'challenge', provider: 'test' })!
     expect(actionRequired(record)).toBe(true)
     expect(itemFor(1, 'https://doi.org/10.4242/Seed')).toMatchObject({
       index: 1,
@@ -116,18 +118,18 @@ describe('paper-fetch record parsing', () => {
 })
 
 it('uses error and acquisition provider fields without treating source as a provider', () => {
-  const base = { source: 'wiley_browser', acquisition: { provider: 'wiley' }, provider: 'legacy', error: { provider: 'science', status: 'auth_required', code: 'explicit' } }
+  const base = { schema_version: 3, source: 'wiley_browser', acquisition: { provider: 'wiley' }, provider: 'legacy', error: { provider: 'science', status: 'auth_required', code: 'explicit' } }
   expect(parseTerminalRecord(base)).toMatchObject({ provider: 'science', source: 'wiley_browser', errorCode: 'explicit' })
   expect(parseTerminalRecord({ ...base, error: null })?.provider).toBe('wiley')
-  expect(parseTerminalRecord({ source: 'wiley_browser' })?.provider).toBeNull()
-  expect(parseTerminalRecord({ completion_order: 8 })?.completionOrder).toBeNull()
+  expect(parseTerminalRecord({ schema_version: 3, source: 'wiley_browser' })?.provider).toBeNull()
+  expect(parseTerminalRecord({ schema_version: 3, completion_order: 8 })?.completionOrder).toBeNull()
 })
 
-it.each([[2, '7.0.1'], [3, '8.0.0']])('classifies schema-v%i batch aborts by their structured evidence', (schemaVersion, toolVersion) => {
+it('classifies schema-v3 batch aborts by their structured evidence', () => {
   const timestamp = '2026-09-02T02:00:00Z'
   const error = { status: 'aborted', code: 'rate_limited', reason: 'Provider lane stopped', retry_after_seconds: 7 }
   const aborted = {
-    schema_version: schemaVersion, tool_version: toolVersion, record_status: 'aborted',
+    schema_version: 3, tool_version: '8.4.0', record_status: 'aborted',
     started_at: timestamp, completed_at: timestamp, acceptance: { overall: 'action_required' }, error
   }
 
@@ -150,10 +152,10 @@ it.each([[2, '7.0.1'], [3, '8.0.0']])('classifies schema-v%i batch aborts by the
   }
 })
 
-it('prefers nested content semantic losses and retains legacy top-level counts', () => {
+it('reads nested content semantic losses and ignores old manifests', () => {
   const legacy = { table_fallback_count: 2, formula_fallback_count: 4 }
   const losses = { table_semantic_loss_count: 1, formula_missing_count: 3 }
-  expect(parseTerminalRecord({ schema_version: 2, semantic_losses: legacy })?.diagnostics?.semanticLosses).toEqual(legacy)
+  expect(parseTerminalRecord({ schema_version: 2, semantic_losses: legacy })).toBeNull()
   expect(parseTerminalRecord({
     schema_version: 3, acceptance: { content: { semantic_losses: losses } }, semantic_losses: legacy
   })?.diagnostics?.semanticLosses).toEqual(losses)

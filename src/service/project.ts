@@ -104,7 +104,7 @@ export class LitRootProject {
       await this.fetch.load()
       await this.watcher.start()
       this.error = null
-      this.status = this.database.summary().paperCount > 0 ? 'ready' : 'empty'
+      this.status = this.database.hasPapers() ? 'ready' : 'empty'
     } catch (error) {
       this.status = 'error'
       this.error = error instanceof Error ? error.message : String(error)
@@ -131,7 +131,7 @@ export class LitRootProject {
     this.status = 'scanning'
     try {
       const result = await this.scanner.scan()
-      this.status = this.database.summary().paperCount > 0 ? 'ready' : 'empty'
+      this.status = this.database.hasPapers() ? 'ready' : 'empty'
       this.error = null
       return result
     } catch (error) {

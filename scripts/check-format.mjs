@@ -7,7 +7,6 @@ const rootFiles = [
   '.gitattributes',
   '.gitignore',
   '.node-version',
-  '.npmrc',
   'README.md',
   'README.en.md',
   'electron-builder.yml',

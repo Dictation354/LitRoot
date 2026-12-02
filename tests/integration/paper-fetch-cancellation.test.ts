@@ -10,14 +10,14 @@ import { initializeProject } from '../../src/service/project-layout.js'
 import { waitFor } from '../helpers.js'
 
 const python = process.env.LITROOT_PAPER_FETCH_PYTHON
-const source = process.env.LITROOT_PAPER_FETCH_SOURCE
-const adapter = fileURLToPath(new URL('../fixtures/paper-fetch-7.3.4/offline-cli.py', import.meta.url))
+const source = process.env.LITROOT_PAPER_FETCH_840_SOURCE
+const adapter = fileURLToPath(new URL('../fixtures/paper-fetch-offline.py', import.meta.url))
 const fixtures: Array<{ project: LitRootProject; root: string }> = []
 
 interface RecordValue {
   index: number
   run_id: string
-  query: string
+  request: { query: string }
   record_status: string
   tool_version: string
   output_artifacts: Array<{ kind: string; path: string; sha256: string }>
@@ -41,7 +41,7 @@ async function jsonLines<T>(path: string): Promise<T[]> {
 }
 
 async function fixture(commitGate = false) {
-  const root = await mkdtemp(join(tmpdir(), 'litroot-pf734-'))
+  const root = await mkdtemp(join(tmpdir(), 'litroot-pf840-'))
   const project = new LitRootProject(await initializeProject(root), new ServiceEventBus(), {
     executable: python!, prefixArgs: [adapter],
     envDefaults: {
@@ -77,7 +77,7 @@ async function verifyRecords(project: LitRootProject, root: string, id: string) 
     expect(events.slice(events.indexOf(event) + 1).filter((later) => later.index === event.index && later.type !== 'cancel_response')).toEqual([])
   }
   for (const record of records) {
-    expect(record.tool_version).toBe('7.3.4')
+    expect(record.tool_version).toBe('8.4.0')
     for (const artifact of record.output_artifacts) {
       expect(artifact.path.startsWith(join(project.layout.temporary, id))).toBe(true)
       expect(createHash('sha256').update(await readFile(artifact.path)).digest('hex')).toBe(artifact.sha256)
@@ -97,7 +97,7 @@ afterEach(async () => {
   }
 })
 
-describe.skipIf(!(python && source))('7.3.4 real offline CLI and LitRoot archival', () => {
+describe.skipIf(!(python && source))('8.4.0 real offline CLI and LitRoot archival', () => {
   it('fans out DOI spellings and a resolved title while archiving only one paper', async () => {
     const { project, root } = await fixture()
     const inputs = ['10.5555/shared', 'https://doi.org/10.5555/SHARED', 'Synthetic shared title']
@@ -107,7 +107,7 @@ describe.skipIf(!(python && source))('7.3.4 real offline CLI and LitRoot archiva
     expect(project.summary().paperCount).toBe(1)
     expect(await jsonLines(join(root, 'fetches.jsonl'))).toHaveLength(1)
     const { records } = await verifyRecords(project, root, run.id)
-    expect(records.map((record) => record.query)).toEqual(inputs)
+    expect(records.map((record) => record.request.query)).toEqual(inputs)
     expect(records.map((record) => record.record_status)).toEqual(inputs.map(() => 'completed'))
     expect(new Set(records.map((record) => record.output_artifacts[0]!.path)).size).toBe(1)
     expect(await readFile(run.items[0]!.outputPath!)).toEqual(await readFile(records[0]!.output_artifacts[0]!.path))
@@ -133,7 +133,7 @@ describe.skipIf(!(python && source))('7.3.4 real offline CLI and LitRoot archiva
     expect(records.map((record) => record.record_status)).toEqual(inputs.map((_, index) => cancelled.includes(index + 1) ? 'aborted' : 'completed'))
     for (const index of cancelled) {
       expect(records[index - 1]!.error?.code).toBe('request_cancelled')
-      expect(records[index - 1]!.output_artifacts).toEqual([])
+      expect(records[index - 1]!.output_artifacts.some((artifact) => artifact.kind.includes('markdown'))).toBe(false)
     }
     expect(events.filter((event) => event.type === 'cancel_response').map((event) => event.index)).toEqual(indexes ?? [0])
   })
@@ -168,7 +168,7 @@ describe.skipIf(!(python && source))('7.3.4 real offline CLI and LitRoot archiva
     expect(project.summary().paperCount).toBe(0)
     expect((await readdir(staging)).filter((name) => name.endsWith('.md'))).toHaveLength(1)
     const { records } = await verifyRecords(project, root, run.id)
-    expect(records.every((record) => record.record_status === 'aborted' && record.output_artifacts.length === 0)).toBe(true)
+    expect(records.every((record) => record.record_status === 'aborted' && !record.output_artifacts.some((artifact) => artifact.kind.includes('markdown')))).toBe(true)
   })
 
   it('keeps failure, degraded and limited results distinct in one batch', async () => {

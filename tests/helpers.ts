@@ -76,9 +76,9 @@ Fake abstract.
 \`
 }
 const record = async (query, index, outputDir) => {
-  if (query.includes('ambiguous')) return { schema_version: 2, index, attempt: 1, record_status: 'failed', error: { status: 'ambiguous', candidates: [{ doi: '10.5555/candidate', title: 'Candidate paper' }] }, acceptance: { overall: 'action_required' } }
-  if (query.includes('auth')) return { schema_version: 2, index, attempt: 1, record_status: 'failed', source: null, error: { status: 'auth_required', provider: 'wiley', reason: 'Authentication required' }, acceptance: { overall: 'action_required' } }
-  if (query.includes('failed') || (query.includes('retry') && !args.includes('--overwrite'))) return { schema_version: 2, index, attempt: 1, record_status: 'failed', error: { status: 'error', code: 'network_error', reason: 'Fake network failure' }, acceptance: { overall: 'failed' } }
+  if (query.includes('ambiguous')) return { index, attempt: 1, record_status: 'failed', error: { status: 'ambiguous', candidates: [{ doi: '10.5555/candidate', title: 'Candidate paper' }] }, acceptance: { overall: 'action_required' } }
+  if (query.includes('auth')) return { index, attempt: 1, record_status: 'failed', source: null, error: { status: 'auth_required', provider: 'wiley', reason: 'Authentication required' }, acceptance: { overall: 'action_required' } }
+  if (query.includes('failed') || (query.includes('retry') && !args.includes('--overwrite'))) return { index, attempt: 1, record_status: 'failed', error: { status: 'error', code: 'network_error', reason: 'Fake network failure' }, acceptance: { overall: 'failed' } }
   const kind = query.includes('limited') ? 'abstract_only' : 'fulltext'
   const raw = markdown(query, kind)
   const filename = query.includes('generated-name')
@@ -91,10 +91,10 @@ const record = async (query, index, outputDir) => {
   }
   await writeFile(output, raw)
   const doi = raw.match(/doi: "([^"]+)/)?.[1] || null
-  return { schema_version: 2, index, attempt: 1, record_status: 'completed', doi, output_artifacts: [{ kind: 'primary_markdown', path: output, sha256: hash(raw) }], acceptance: { overall: kind === 'fulltext' ? 'complete' : 'limited', content: { status: kind } } }
+  return { index, attempt: 1, record_status: 'completed', doi, output_artifacts: [{ kind: 'primary_markdown', path: output, sha256: hash(raw) }], acceptance: { overall: kind === 'fulltext' ? 'complete' : 'limited', content: { status: kind } } }
 }
 
-if (args[0] === '--version') { console.log('paper-fetch 7.0.1'); process.exit(0) }
+if (args[0] === '--version') { console.log('paper-fetch 8.4.0'); process.exit(0) }
 if (args[0] === 'auth' && args.includes('--help')) { console.log('positional arguments: {wiley,science}'); process.exit(0) }
 if (args[0] !== 'fetch') process.exit(2)
 if (args.includes('--help')) { console.log('--progress auto|text|jsonl|none --control-stdin'); process.exit(0) }
@@ -164,6 +164,8 @@ for (let position = queries.length - 1; position >= 0; position -= 1) {
   const result = cancelled.has(index)
     ? { index, record_status: 'aborted', error: { status: 'aborted', code: 'request_cancelled', reason: 'Cancelled by control' } }
     : await record(query, index, outputDir)
+  result.schema_version = 3
+  result.request = { query }
   result.run_id = runId
   results.push(result)
   finished.add(index)

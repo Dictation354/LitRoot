@@ -14,7 +14,7 @@ export default defineConfig({
     sourcemap: false,
     ssr: 'src/service/main.ts',
     target: 'node24',
-    rollupOptions: {
+    rolldownOptions: {
       external: (source) => nodeBuiltins.has(source),
       output: {
         codeSplitting: false,

@@ -16,7 +16,7 @@ const electron = vi.hoisted(() => {
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromWebContents: () => electron.window },
-  clipboard: { writeText: vi.fn(), writeImage: vi.fn() },
+  clipboard: { writeText: vi.fn(), write: vi.fn() },
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) => {
       electron.handlers.set(channel, handler)

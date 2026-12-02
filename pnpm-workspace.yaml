@@ -1,10 +1,15 @@
+engineStrict: true
+strictPeerDependencies: true
+saveExact: true
 allowBuilds:
+  electron: true
   esbuild: true
-onlyBuiltDependencies:
-  - electron
-  - esbuild
+  electron-winstaller: false
 overrides:
   'micromark-extension-math@3.1.0>katex': '-'
   'micromark-extension-math@3.1.0>@types/katex': '-'
 patchedDependencies:
   micromark-extension-math@3.1.0: patches/micromark-extension-math@3.1.0.patch
+minimumReleaseAgeExclude:
+  - electron@45.6.0
+  - vite@8.4.1

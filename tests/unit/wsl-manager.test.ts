@@ -131,7 +131,7 @@ describe('Windows paper-fetch command resolution', () => {
     expect(check?.repairCommand).toBe('https://github.com/Dictation354/paper-fetch-skill/releases/latest')
   })
 
-  it.each([true, false])('uses the official installer Python without executing the cmd shim (bundled Node=%s)', async (bundledNode) => {
+  it('uses the official installer Python and bundled Node without executing the cmd shim', async () => {
     const root = await mkdtemp(join(tmpdir(), 'litroot paper fetch-'))
     try {
       await mkdir(join(root, 'bin'))
@@ -139,12 +139,10 @@ describe('Windows paper-fetch command resolution', () => {
       await writeFile(join(root, 'bin', 'paper-fetch.cmd'), '@echo off\n')
       await writeFile(join(root, 'runtime', 'python.exe'), '')
       const node = join(root, 'runtime', 'node', 'node.exe')
-      if (bundledNode) {
-        await mkdir(join(root, 'runtime', 'node'))
-        await writeFile(node, '')
-      }
+      await mkdir(join(root, 'runtime', 'node'))
+      await writeFile(node, '')
       const command = await windowsPaperFetchCommand(join(root, 'bin', 'paper-fetch.cmd'))
-      const nodeDefaults = bundledNode ? { MATHML_TO_LATEX_NODE_BIN: node, PLAYWRIGHT_NODEJS_PATH: node } : {}
+      const nodeDefaults = { MATHML_TO_LATEX_NODE_BIN: node, PLAYWRIGHT_NODEJS_PATH: node }
       expect(command).toEqual({
         executable: join(root, 'runtime', 'python.exe'),
         prefixArgs: ['-X', 'utf8', '-m', 'paper_fetch.cli'],
@@ -152,10 +150,8 @@ describe('Windows paper-fetch command resolution', () => {
       })
       expect(paperFetchEnvironment(command, { PAPER_FETCH_ENV_FILE: 'custom.env' }))
         .toEqual({ PAPER_FETCH_ENV_FILE: 'custom.env', ...nodeDefaults })
-      if (bundledNode) {
-        expect(paperFetchEnvironment(command, { MATHML_TO_LATEX_NODE_BIN: '', PLAYWRIGHT_NODEJS_PATH: '' }))
-          .toMatchObject(nodeDefaults)
-      }
+      expect(paperFetchEnvironment(command, { MATHML_TO_LATEX_NODE_BIN: '', PLAYWRIGHT_NODEJS_PATH: '' }))
+        .toMatchObject(nodeDefaults)
       expect(paperFetchEnvironment(command, { MATHML_TO_LATEX_NODE_BIN: '/custom/formula-node',
         PLAYWRIGHT_NODEJS_PATH: '/custom/browser-node' }))
         .toMatchObject({ MATHML_TO_LATEX_NODE_BIN: '/custom/formula-node', PLAYWRIGHT_NODEJS_PATH: '/custom/browser-node' })

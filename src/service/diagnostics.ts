@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import type { DependencyReport } from '../shared/contracts.js'
 import { dependencyRepair } from '../shared/dependency-repair.js'
 import { LitRootError } from './errors.js'
-import { supportedNode } from '../shared/node-version.js'
+import { nodeRequirement, supportedNode } from '../shared/node-version.js'
 import { paperFetchCommandFromEnvironment, paperFetchEnvironment, type PaperFetchCommand } from './paper-fetch-command.js'
 
 interface CommandResult {
@@ -39,14 +39,14 @@ function command(paperFetch: PaperFetchCommand, args: string[]): Promise<Command
   })
 }
 
-export const minimumPaperFetchVersion = '7.0.1'
+export const minimumPaperFetchVersion = '8.4.0'
 
 export function supportedPaperFetchVersion(output: string): boolean {
   const match = /^paper-fetch (0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(output.trim())
   if (!match) return false
   const [major, minor, patch] = match.slice(1).map(Number) as [number, number, number]
   if (![major, minor, patch].every(Number.isSafeInteger)) return false
-  return major > 7 || (major === 7 && (minor > 0 || patch >= 1))
+  return major > 8 || (major === 8 && minor >= 4)
 }
 
 async function compatibility(paperFetch: PaperFetchCommand): Promise<{ version: string | null; reason: string | null }> {
@@ -90,9 +90,9 @@ export async function diagnoseEnvironment(
       name: 'node',
       ok: supportedNode(nodeVersion),
       version: nodeVersion,
-      required: '24.15+（24.x）或 26.x',
+      required: nodeRequirement,
       repairCommand: dependencyRepair.node,
-      reason: supportedNode(nodeVersion) ? null : 'LitRoot 服务要求 Node.js 24.15+（24.x）或 26.x。'
+      reason: supportedNode(nodeVersion) ? null : `LitRoot 服务要求 Node.js ${nodeRequirement}。`
     },
     {
       name: 'paper-fetch',

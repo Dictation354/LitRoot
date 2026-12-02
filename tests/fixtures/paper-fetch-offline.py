@@ -20,6 +20,7 @@ source = Path(os.environ["LITROOT_PAPER_FETCH_SOURCE"]).resolve()
 sys.path[:0] = [str(source / "src"), str(source)]
 
 from paper_fetch import cli
+from paper_fetch.failure import FailureDiagnostics
 from paper_fetch.models import Asset
 from paper_fetch.providers.base import ProviderFailure
 from paper_fetch.publisher_identity import extract_doi, normalize_doi
@@ -92,6 +93,11 @@ def fetch(query, *, context, **_kwargs):
     if "gated" in doi:
         wait_gate("release-fetch", context)
     context.raise_if_cancelled()
+    if "rate" in doi:
+        raise ProviderFailure("rate_limited", "Slow down.", retry_after_seconds=7)
+    if "auth" in doi:
+        raise ProviderFailure("auth_required", "Manual authentication required.",
+                              diagnostics=FailureDiagnostics(provider="wiley", route="browser_html", stage="fulltext"))
     if "failure" in doi:
         raise ProviderFailure("browser_context_create_failed", "Synthetic browser failure")
     events = None

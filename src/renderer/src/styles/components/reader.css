@@ -134,7 +134,6 @@
   }
   .reader-toc button:hover:not(:disabled) { border: 0; background: var(--surface-hover); }
 
-  .reader-action-error { margin: 10px 24px; padding: 10px; color: var(--danger); overflow-wrap: anywhere; }
 
   /* ---- Article ---------------------------------------------------------------------------- */
   .markdown-reader {

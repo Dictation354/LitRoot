@@ -25,6 +25,7 @@ import { normalizePaperFetchCommand, paperFetchEnvironment, type PaperFetchComma
 import {
   itemFor,
   authenticationRequired,
+  isReceipt,
   parseJsonLines,
   parseManifestDocument,
   parseTerminalRecord,
@@ -43,7 +44,7 @@ const progressEventSchema = z.discriminatedUnion('type', [
   progressBase.extend({ type: z.literal('run_started'), index: z.literal(0), total: z.number().int().min(1) }),
   progressBase.extend({ type: z.literal('stage'), stage: fetchItemStageSchema.exclude(['acceptance', 'terminal']) }),
   progressBase.extend({ type: z.literal('assets'), ...fetchAssetProgressSchema.shape }),
-  progressBase.extend({ type: z.literal('terminal'), record: z.object({ index: z.number().int().positive(), run_id: z.string().min(1), record_status: z.enum(['completed', 'failed', 'aborted']) }).passthrough() }),
+  progressBase.extend({ type: z.literal('terminal'), record: z.looseObject({ index: z.number().int().positive(), run_id: z.string().min(1), record_status: z.enum(['completed', 'failed', 'aborted']) }) }),
   progressBase.extend({ type: z.literal('cancel_response'), status: z.enum(['cancelling', 'already_finished', 'invalid_command', 'stale_run']) })
 ])
 
@@ -327,14 +328,9 @@ export class PaperFetchRunner {
       return
     }
 
-    const activeQueries = activeIndexes.map((index) => run.items[index - 1]?.query ?? '')
+    const activeQueries = activeIndexes.map((index) => run.items[index - 1]!.query)
     await mkdir(files.temporaryDirectory, { recursive: true })
-    await atomicWriteFile(files.queryFile, `${activeQueries.join('\n')}\n`)
-
-    const queryFile = activeQueries.length > 1 || activeQueries[0]!.startsWith('-') || Buffer.byteLength(activeQueries[0]!, 'utf8') > 4_000
-    const args = queryFile
-      ? this.batchArguments(run, files, resume)
-      : this.singleArguments(run, files, activeIndexes[0]!, resume)
+    const args = await this.fetchArguments(run, files, activeQueries, resume)
     const result = await this.spawnProcess(run, files, args)
     await this.reconcile(run, files, result)
 
@@ -356,45 +352,25 @@ export class PaperFetchRunner {
     await this.persist(run)
   }
 
-  private batchArguments(run: FetchRun, files: RunFiles, resume: boolean): string[] {
+  private async fetchArguments(run: FetchRun, files: RunFiles, queries: string[], resume: boolean): Promise<string[]> {
     const args = [
-      'fetch', '--progress', 'jsonl', '--control-stdin', '--query-file', files.queryFile,
+      'fetch', '--progress', 'jsonl', '--control-stdin',
       '--format', 'markdown',
       '--output-dir', files.temporaryDirectory,
-      '--batch-concurrency', String(run.concurrency),
-      '--batch-results', files.batchResults
-    ]
-    if (resume) args.push('--overwrite')
-    return [
-      ...args,
       '--artifact-mode', 'markdown-assets',
       '--asset-profile', 'body',
       '--include-refs', 'all',
       '--max-tokens', 'full_text'
     ]
-  }
-
-  private singleArguments(
-    run: FetchRun,
-    files: RunFiles,
-    originalIndex: number,
-    resume: boolean
-  ): string[] {
-    const item = run.items[originalIndex - 1]
-    const args = [
-      'fetch', '--progress', 'jsonl', '--control-stdin', '--query', item?.query ?? '',
-      '--format', 'markdown',
-      '--output-dir', files.temporaryDirectory,
-      '--manifest', files.paperFetchManifest
-    ]
+    const firstQuery = queries[0]!
+    if (queries.length > 1 || firstQuery.startsWith('-') || Buffer.byteLength(firstQuery, 'utf8') > 4_000) {
+      await atomicWriteFile(files.queryFile, `${queries.join('\n')}\n`)
+      args.push('--query-file', files.queryFile, '--batch-concurrency', String(run.concurrency), '--batch-results', files.batchResults)
+    } else {
+      args.push('--query', firstQuery, '--manifest', files.paperFetchManifest)
+    }
     if (resume) args.push('--overwrite')
-    return [
-      ...args,
-      '--artifact-mode', 'markdown-assets',
-      '--asset-profile', 'body',
-      '--include-refs', 'all',
-      '--max-tokens', 'full_text'
-    ]
+    return args
   }
 
   private spawnProcess(run: FetchRun, files: RunFiles, args: string[]): Promise<ProcessResult> {
@@ -528,9 +504,9 @@ export class PaperFetchRunner {
 
   private matches(run: FetchRun, position: number, record: ParsedTerminalRecord, receiptPath = false): boolean {
     const item = run.items[(run.executionIndexes[position - 1] ?? 0) - 1]
-    if (!item || !run.engineRunId || record.raw.index !== position) return false
-    if (record.runId !== run.engineRunId && !(record.runId === null && receiptPath)) return false
-    return record.query === item.query || (record.query === null && !record.raw.tool_version)
+    if (!item || !run.engineRunId || record.raw.index !== position || record.query !== item.query) return false
+    if (isReceipt(record.raw)) return receiptPath && record.runId === null
+    return record.runId === run.engineRunId
   }
 
   private async reconcile(run: FetchRun, files: RunFiles, result: ProcessResult): Promise<void> {
@@ -602,11 +578,9 @@ export class PaperFetchRunner {
     if (manifest) return manifest
     const receipt = await read(join(directory, 'receipt.json'), true)
     if (receipt) return receipt
-    // Older CLI receipts on stdout are tied to the current execution by their delivery path.
+    // Compact receipts omit run_id. Bind stdout to the current execution’s delivery directory.
     for (const record of stdout) {
-      if (this.matches(run, position, record)) return record
-      const path = record.raw.manifest_path
-      if (path !== join(directory, 'manifest.json') && record.raw.body_path !== join(directory, 'body.md')) continue
+      if (!isReceipt(record.raw) || record.raw.manifest_path !== join(directory, 'manifest.json')) continue
       if (this.matches(run, position, record, true)) return record
     }
     return null

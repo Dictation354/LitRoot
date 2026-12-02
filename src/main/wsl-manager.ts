@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { app } from 'electron'
 import type { DependencyReport, RuntimeOption, RuntimeTarget, ServiceEvent } from '../shared/contracts.js'
 import { dependencyReportSchema, runtimeTargetKey } from '../shared/contracts.js'
+import { nodeRequirement } from '../shared/node-version.js'
 import { dependencyRepair } from '../shared/dependency-repair.js'
 import { paperFetchCommandFromEnvironment, paperFetchEnvironment, type PaperFetchCommand } from '../service/paper-fetch-command.js'
 import { diagnoseEnvironment } from '../service/diagnostics.js'
@@ -73,15 +74,13 @@ export async function windowsPaperFetchCommand(path: string): Promise<PaperFetch
   const python = join(root, 'runtime', 'python.exe')
   const node = join(root, 'runtime', 'node', 'node.exe')
   await access(python)
-  const envDefaults: Record<string, string> = { PAPER_FETCH_ENV_FILE: join(root, 'offline.env') }
-  // Older supported installers configure the Playwright driver Node in offline.env.
-  if (await access(node).then(() => true, () => false)) {
-    envDefaults.MATHML_TO_LATEX_NODE_BIN = node
-    envDefaults.PLAYWRIGHT_NODEJS_PATH = node
-  }
   return {
     executable: python, prefixArgs: ['-X', 'utf8', '-m', 'paper_fetch.cli'],
-    envDefaults
+    envDefaults: {
+      PAPER_FETCH_ENV_FILE: join(root, 'offline.env'),
+      MATHML_TO_LATEX_NODE_BIN: node,
+      PLAYWRIGHT_NODEJS_PATH: node
+    }
   }
 }
 
@@ -155,8 +154,8 @@ export class ServiceRuntimeManager {
     return {
       runtimeLabel, ready: false, checks: [{
         name: 'node', ok: false, version: nodeVersion,
-        required: '24.15+（24.x）或 26.x', repairCommand: dependencyRepair.node,
-        reason: cleanWslOutput(node.stderr) || '需要 Node.js 24.15+（24.x）或 26.x。'
+        required: nodeRequirement, repairCommand: dependencyRepair.node,
+        reason: cleanWslOutput(node.stderr) || `需要 Node.js ${nodeRequirement}。`
       }]
     }
   }

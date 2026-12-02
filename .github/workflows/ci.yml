@@ -14,19 +14,22 @@ concurrency:
 
 jobs:
   checks:
+    strategy:
+      matrix:
+        node: ['24.x', '26.x']
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
         with:
-          version: 11.19.0
           run_install: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
-          node-version-file: .node-version
+          node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check:ci
+      - run: pnpm run test:packaged-service -- "$(command -v node)" dist/service/litroot-service.cjs
 
   windows-package:
     needs: checks
@@ -34,12 +37,11 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
         with:
-          version: 11.19.0
           run_install: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -73,7 +75,7 @@ jobs:
           if ($installer.Count -ne 1) { throw "Expected one installer, found $($installer.Count)." }
           $hash = (Get-FileHash $installer[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content "$($installer[0].FullName).sha256" "$hash  $($installer[0].Name)" -Encoding ascii
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: litroot-${{ github.sha }}-windows-x64-unsigned
           path: |
@@ -88,12 +90,11 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
         with:
-          version: 11.19.0
           run_install: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -106,11 +107,17 @@ jobs:
             icons+=("./usr/share/icons/hicolor/${size}x${size}/apps/litroot.png")
           done
           dpkg-deb --fsys-tarfile release/*.deb | tar -tf - "${icons[@]}"
-      - name: Verify packaged native service runtime
-        run: pnpm run test:packaged-service -- release/linux-unpacked/litroot release/linux-unpacked/resources/service/litroot-service.cjs
+      - name: Start the service from each Linux package
+        run: |
+          dpkg-deb -x release/*.deb "$RUNNER_TEMP/deb"
+          app="$RUNNER_TEMP/deb/opt/LitRoot"
+          pnpm run test:packaged-service -- "$app/litroot" "$app/resources/service/litroot-service.cjs"
+          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/release/*.AppImage --appimage-extract > /dev/null)
+          app="$RUNNER_TEMP/squashfs-root"
+          pnpm run test:packaged-service -- "$app/litroot" "$app/resources/service/litroot-service.cjs"
       - name: Write SHA-256 checksums
         run: sha256sum release/*.AppImage release/*.deb > release/SHA256SUMS-linux.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: litroot-${{ github.sha }}-linux-x64
           path: |
@@ -126,22 +133,26 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
         with:
-          version: 11.19.0
           run_install: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run package:mac
-      - name: Verify packaged native service runtime
-        run: pnpm run test:packaged-service -- release/mac-arm64/LitRoot.app/Contents/MacOS/LitRoot release/mac-arm64/LitRoot.app/Contents/Resources/service/litroot-service.cjs
+      - name: Start the service from the mounted DMG
+        run: |
+          mount="$(mktemp -d)"
+          hdiutil attach release/*.dmg -readonly -nobrowse -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/LitRoot.app/Contents"
+          pnpm run test:packaged-service -- "$app/MacOS/LitRoot" "$app/Resources/service/litroot-service.cjs"
       - name: Write SHA-256 checksum
         run: shasum -a 256 release/*.dmg > release/SHA256SUMS-macos.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: litroot-${{ github.sha }}-macos-arm64-unsigned
           path: |
@@ -154,5 +165,5 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/dependency-review-action@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/dependency-review-action@v5.0.1

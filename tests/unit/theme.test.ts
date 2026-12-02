@@ -18,7 +18,7 @@ vi.mock('electron', async () => {
   electron.nativeTheme = Object.assign(new EventEmitter(), { themeSource: 'system', shouldUseDarkColors: false })
   return {
     BrowserWindow: { fromWebContents: () => electron.window },
-    clipboard: { writeText: vi.fn(), writeImage: vi.fn() },
+    clipboard: { writeText: vi.fn(), write: vi.fn() },
     ipcMain: {
       handle: (channel: string, handler: (...args: unknown[]) => unknown) => { electron.handlers.set(channel, handler) },
       removeHandler: vi.fn()

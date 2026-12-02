@@ -1,0 +1,68 @@
+{
+  "degraded": {
+    "schema_version": 1,
+    "doi": "10.5555/degraded",
+    "provider": "elsevier",
+    "source_url": "",
+    "metadata": {
+      "title": "10.5555 degraded",
+      "authors": [],
+      "abstract": "Accepted abstract.",
+      "journal": null,
+      "article_type": null,
+      "publication_dates": [],
+      "relations": [],
+      "update_to": [],
+      "keywords": [],
+      "license_urls": [],
+      "landing_page_url": null
+    },
+    "route_kind": "html",
+    "discovery_complete": false,
+    "assets": []
+  },
+  "limited": {
+    "schema_version": 1,
+    "doi": "10.5555/limited",
+    "provider": "elsevier",
+    "source_url": "",
+    "metadata": {
+      "title": "10.5555 limited",
+      "authors": [],
+      "abstract": "Accepted abstract.",
+      "journal": null,
+      "article_type": null,
+      "publication_dates": [],
+      "relations": [],
+      "update_to": [],
+      "keywords": [],
+      "license_urls": [],
+      "landing_page_url": null
+    },
+    "route_kind": "html",
+    "discovery_complete": false,
+    "assets": []
+  },
+  "complete": {
+    "schema_version": 1,
+    "doi": "10.5555/complete",
+    "provider": "elsevier",
+    "source_url": "",
+    "metadata": {
+      "title": "10.5555 complete",
+      "authors": [],
+      "abstract": "Accepted abstract.",
+      "journal": null,
+      "article_type": null,
+      "publication_dates": [],
+      "relations": [],
+      "update_to": [],
+      "keywords": [],
+      "license_urls": [],
+      "landing_page_url": null
+    },
+    "route_kind": "html",
+    "discovery_complete": false,
+    "assets": []
+  }
+}

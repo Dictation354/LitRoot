@@ -1,20 +1,20 @@
 ---
-title: "Acceptance Article"
-doi: "10.1000/acceptance"
+title: "10.5555 complete"
+doi: "10.5555/complete"
 source: "elsevier_xml"
 acquisition:
   provider: "elsevier"
   route: "xml_api"
   representation: "xml"
   transport: "api"
-  fallback_used: true
+  fallback_used: false
 has_fulltext: true
 content_kind: "fulltext"
 has_abstract: true
 token_estimate: 215
 ---
 
-# Acceptance Article
+# 10.5555 complete
 
 **Abstract.** Accepted abstract.
 

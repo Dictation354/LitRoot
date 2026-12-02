@@ -31,11 +31,11 @@ const DATABASE_VERSION = 4
 
 const crossrefIssnSchema = z.string().regex(/^\d{4}-\d{3}[\dX]$/i)
   .transform((value) => value.toUpperCase())
-const crossrefJournalSchema = z.object({
+const crossrefJournalSchema = z.looseObject({
   title: z.string().trim().min(1).max(1_000),
   publisher: z.string().max(1_000).optional(),
   ISSN: z.array(crossrefIssnSchema).min(1).max(100)
-}).passthrough()
+})
 const crossrefJournalSearchSchema = crossrefJournalSchema.extend({
   ISSN: z.array(crossrefIssnSchema).max(100)
 })
@@ -45,34 +45,34 @@ const crossrefJournalResultSchema = z.object({
 })
 const crossrefJournalListSchema = z.object({
   status: z.literal('ok'),
-  message: z.object({ items: z.array(crossrefJournalSearchSchema).max(100) }).passthrough()
+  message: z.looseObject({ items: z.array(crossrefJournalSearchSchema).max(100) })
 })
 const crossrefDatePartsSchema = z.object({
   'date-parts': z.array(z.array(z.number().int()).min(1).max(3)).min(1).max(10)
 })
-const crossrefWorkSchema = z.object({
+const crossrefWorkSchema = z.looseObject({
   DOI: z.string().trim().min(1).max(2_000),
   type: z.literal('journal-article'),
   title: z.array(z.string().max(20_000)).max(20).optional(),
-  author: z.array(z.object({
+  author: z.array(z.looseObject({
     given: z.string().max(1_000).optional(),
     family: z.string().max(1_000).optional(),
     name: z.string().max(2_000).optional()
-  }).passthrough()).optional(),
+  })).optional(),
   abstract: z.string().max(1_000_000).optional(),
   URL: z.string().max(8_000).optional(),
-  created: z.object({ 'date-time': z.string().max(100) }).passthrough(),
+  created: z.looseObject({ 'date-time': z.string().max(100) }),
   published: crossrefDatePartsSchema.optional(),
   'published-print': crossrefDatePartsSchema.optional(),
   'published-online': crossrefDatePartsSchema.optional(),
   issued: crossrefDatePartsSchema.optional()
-}).passthrough()
+})
 const crossrefWorksResultSchema = z.object({
   status: z.literal('ok'),
-  message: z.object({
+  message: z.looseObject({
     items: z.array(crossrefWorkSchema).max(WORK_PAGE_SIZE),
     'next-cursor': z.string().max(20_000).optional()
-  }).passthrough()
+  })
 })
 
 type Row = Record<string, unknown>

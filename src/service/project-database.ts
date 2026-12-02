@@ -486,6 +486,10 @@ export class ProjectDatabase {
       .map((row) => asNumber(row.year))
   }
 
+  hasPapers(): boolean {
+    return this.database.prepare('SELECT 1 FROM papers LIMIT 1').get() !== undefined
+  }
+
   summary(): { paperCount: number; issueCount: number; years: number[]; lastScannedAt: string | null } {
     const paper = this.database.prepare('SELECT count(*) AS count FROM papers').get() as Row
     const issue = this.database.prepare('SELECT count(*) AS count FROM issues').get() as Row

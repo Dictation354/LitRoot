@@ -444,18 +444,20 @@ it('shows unscheduled counts and copies only the structured auth command', async
   expect(resume).toHaveBeenCalled()
 })
 
-it('shows formula and table counts in task details for both manifest versions', async () => {
+it('shows formula and table counts from archived history and current manifests', async () => {
   const selectedProject = project('project_aaaaaaaaaaaaaaaaaaaaaaaa', 'Content quality')
   const selected = run('run_cccccccccccccccccccccccc', selectedProject.id, '2026-09-02T02:00:00.000Z')
-  const records = [
-    { schema_version: 2, semantic_losses: { formula_fallback_count: 1, table_fallback_count: 2 } },
-    { schema_version: 3, acceptance: { content: { semantic_losses: {
+  const currentRecord = parseTerminalRecord({
+    schema_version: 3, acceptance: { content: { semantic_losses: {
       formula_missing_count: 3, table_layout_degraded_count: 4, table_semantic_loss_count: 5
-    } } } }
-  ]
-  selected.items = records.map((value, index) => {
-    const item = itemFor(index + 1, `Paper ${index + 1}`)
-    projectRecord(item, parseTerminalRecord(value, item.index)!)
+    } } }
+  })!
+  selected.items = [1, 2].map((index) => {
+    const item = itemFor(index, `Paper ${index}`)
+    projectRecord(item, currentRecord)
+    if (index === 1) item.diagnostics = {
+      ...item.diagnostics!, semanticLosses: { formula_fallback_count: 1, table_fallback_count: 2 }
+    }
     return { ...item, stage: 'terminal', state: 'degraded' }
   })
   window.litroot = transportFor({ fetch: { list: async () => [selected] } } as unknown as LitRootBridge)

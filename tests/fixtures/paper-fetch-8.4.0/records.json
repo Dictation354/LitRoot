@@ -1,0 +1,1583 @@
+{
+  "complete": {
+    "schema_version": 3,
+    "tool_version": "8.4.0",
+    "run_id": "1fad5d70-d9f7-4796-a0f5-643adb2c5765",
+    "record_id": "943b61e5-820e-4c22-9cf2-e8f4b5949dde",
+    "index": 1,
+    "attempt": 1,
+    "request": {
+      "query": "10.5555/complete",
+      "parameters": {
+        "modes": [
+          "article",
+          "markdown"
+        ],
+        "format": "markdown",
+        "strategy": {
+          "allow_metadata_only_fallback": true,
+          "asset_profile": "body",
+          "require_local_body_assets": false,
+          "require_full_size_body_assets": false
+        },
+        "render": {
+          "include_refs": "all",
+          "asset_profile": "body",
+          "max_tokens": "full_text"
+        },
+        "artifact_mode": "markdown-assets",
+        "save_markdown": false,
+        "output": "-",
+        "output_dir": "output",
+        "primary_output_to_output_dir": true,
+        "save_output_copy": false
+      }
+    },
+    "request_fingerprint": "85f33f015beca36b4686ba9b480ab75ed8946bf81c1a9439386b582fab2b93dd",
+    "record_status": "completed",
+    "started_at": "2026-12-02T06:10:12.049473Z",
+    "completed_at": "2026-12-02T06:10:12.176510Z",
+    "acceptance": {
+      "schema_version": 3,
+      "overall": "complete",
+      "target": "paper",
+      "identity": {
+        "status": "resolved",
+        "doi": "10.5555/complete",
+        "expected_doi": "10.5555/complete",
+        "title": "10.5555 complete",
+        "candidate_count": 0,
+        "canonical_landing_url": null,
+        "canonical_landing_verified": false,
+        "canonical_landing_unique": false,
+        "codes": []
+      },
+      "fetch": {
+        "status": "ok",
+        "code": null
+      },
+      "content": {
+        "requested": true,
+        "status": "fulltext",
+        "has_fulltext": true,
+        "has_abstract": true,
+        "token_estimate": 215,
+        "semantic_losses": {
+          "table_fallback_count": 0,
+          "table_layout_degraded_count": 0,
+          "table_semantic_loss_count": 0,
+          "formula_fallback_count": 0,
+          "formula_missing_count": 0,
+          "formula_diagnostics": []
+        }
+      },
+      "asset": {
+        "requested": true,
+        "profile": "body",
+        "audited": true,
+        "expected": 0,
+        "discovered": 0,
+        "attempted": 0,
+        "local": 0,
+        "full_size": 0,
+        "accepted_preview": 0,
+        "fallback_preview": 0,
+        "failed": 0,
+        "placeholder_suspected": 0,
+        "not_archived": 0,
+        "remote_link_count": 0,
+        "remote_only_count": 0,
+        "body_assets": {
+          "discovered": 0,
+          "attempted": 0,
+          "local": 0,
+          "full_size": 0,
+          "preview": 0,
+          "failed": 0,
+          "not_archived": 0,
+          "remote_only_count": 0
+        },
+        "require_local_body_assets": false,
+        "require_full_size_body_assets": false,
+        "local_body_assets_satisfied": true,
+        "full_size_body_assets_satisfied": true,
+        "failure_codes": [],
+        "issue_codes": [],
+        "status": "not_applicable"
+      },
+      "output": {
+        "status": "complete"
+      },
+      "provenance": {
+        "status": "complete",
+        "source": "elsevier_xml",
+        "acquisition": {
+          "provider": "elsevier",
+          "route": "xml_api",
+          "representation": "xml",
+          "transport": "api",
+          "fallback_used": false
+        },
+        "fallback_codes": [],
+        "warning_codes": [],
+        "failure_codes": []
+      }
+    },
+    "trace": [
+      {
+        "stage": "resolve",
+        "component": "doi_selected",
+        "outcome": "ok",
+        "code": null,
+        "message": null,
+        "provider": null,
+        "route": null,
+        "span_id": null,
+        "attempt_id": null,
+        "parent_span_id": null,
+        "attempt": null,
+        "http_status": null,
+        "error_category": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "target": null,
+        "target_sha256": null,
+        "started_at": null,
+        "finished_at": null,
+        "duration_ms": null
+      },
+      {
+        "stage": "fulltext",
+        "component": "elsevier",
+        "outcome": "ok",
+        "code": null,
+        "message": null,
+        "provider": "elsevier",
+        "route": "xml",
+        "span_id": null,
+        "attempt_id": null,
+        "parent_span_id": null,
+        "attempt": null,
+        "http_status": null,
+        "error_category": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "target": null,
+        "target_sha256": null,
+        "started_at": null,
+        "finished_at": null,
+        "duration_ms": null
+      }
+    ],
+    "warnings": [],
+    "error": null,
+    "output_artifacts": [
+      {
+        "path": "output/unknown_unknown_10.5555_complete.md",
+        "kind": "primary_markdown",
+        "route": null,
+        "failure_code": null,
+        "size": 1210,
+        "sha256": "a9a704bc37f7f942f0407aac37994e598bcd697a7784501b6ff119e777d80efa",
+        "mtime": "2026-12-02T06:10:12.176297Z",
+        "completed_at": "2026-12-02T06:10:12.176510Z",
+        "verification_status": "verified"
+      },
+      {
+        "path": "output/.paper-fetch-results/1fad5d70-d9f7-4796-a0f5-643adb2c5765/1/body.md",
+        "kind": "reading_markdown",
+        "route": null,
+        "failure_code": null,
+        "size": 1210,
+        "sha256": "a9a704bc37f7f942f0407aac37994e598bcd697a7784501b6ff119e777d80efa",
+        "mtime": "2026-12-02T06:10:12.176897Z",
+        "completed_at": "2026-12-02T06:10:12.176510Z",
+        "verification_status": "verified"
+      },
+      {
+        "path": "output/.paper-fetch-results/1fad5d70-d9f7-4796-a0f5-643adb2c5765/1/sections.json",
+        "kind": "section_index",
+        "route": null,
+        "failure_code": null,
+        "size": 455,
+        "sha256": "4ec00aa8984d11cb0de1d346c073c4b6dfb86a029da30fb1f87a03248e8986b9",
+        "mtime": "2026-12-02T06:10:12.177203Z",
+        "completed_at": "2026-12-02T06:10:12.176510Z",
+        "verification_status": "verified"
+      },
+      {
+        "path": "output/.paper-fetch-results/1fad5d70-d9f7-4796-a0f5-643adb2c5765/1/images.json",
+        "kind": "image_index",
+        "route": null,
+        "failure_code": null,
+        "size": 473,
+        "sha256": "8d20ac178298bf18b9b18405772ab3a7154bcf70207a3020f1b71947e47581ba",
+        "mtime": "2026-12-02T06:10:12.177563Z",
+        "completed_at": "2026-12-02T06:10:12.176510Z",
+        "verification_status": "verified"
+      },
+      {
+        "path": "output/.paper-fetch-results/1fad5d70-d9f7-4796-a0f5-643adb2c5765/1/diagnostics.json",
+        "kind": "diagnostic",
+        "route": null,
+        "failure_code": null,
+        "size": 1254,
+        "sha256": "a32fbf4843591f0b8fc816c5cc0f5e1d0331bbef8e4346af4a15e5952911e74a",
+        "mtime": "2026-12-02T06:10:12.178228Z",
+        "completed_at": "2026-12-02T06:10:12.176510Z",
+        "verification_status": "verified"
+      }
+    ]
+  },
+  "degraded": {
+    "schema_version": 3,
+    "tool_version": "8.4.0",
+    "run_id": "71075b1b-e070-434f-ab90-357ec6971bc0",
+    "record_id": "2736b8b6-02a0-44c3-9f4f-667be2d8ffdb",
+    "index": 1,
+    "attempt": 1,
+    "request": {
+      "query": "10.5555/degraded",
+      "parameters": {
+        "modes": [
+          "article",
+          "markdown"
+        ],
+        "format": "markdown",
+        "strategy": {
+          "allow_metadata_only_fallback": true,
+          "asset_profile": "body",
+          "require_local_body_assets": false,
+          "require_full_size_body_assets": false
+        },
+        "render": {
+          "include_refs": "all",
+          "asset_profile": "body",
+          "max_tokens": "full_text"
+        },
+        "artifact_mode": "markdown-assets",
+        "save_markdown": false,
+        "output": "-",
+        "output_dir": "output",
+        "primary_output_to_output_dir": true,
+        "save_output_copy": false
+      }
+    },
+    "request_fingerprint": "daec0273b7c6ac339d8876b463b54cd0d346188781cd47e1e144b27342c291e4",
+    "record_status": "completed",
+    "started_at": "2026-12-02T06:10:12.507797Z",
+    "completed_at": "2026-12-02T06:10:12.601630Z",
+    "acceptance": {
+      "schema_version": 3,
+      "overall": "degraded",
+      "target": "paper",
+      "identity": {
+        "status": "resolved",
+        "doi": "10.5555/degraded",
+        "expected_doi": "10.5555/degraded",
+        "title": "10.5555 degraded",
+        "candidate_count": 0,
+        "canonical_landing_url": null,
+        "canonical_landing_verified": false,
+        "canonical_landing_unique": false,
+        "codes": []
+      },
+      "fetch": {
+        "status": "ok",
+        "code": null
+      },
+      "content": {
+        "requested": true,
+        "status": "fulltext",
+        "has_fulltext": true,
+        "has_abstract": true,
+        "token_estimate": 215,
+        "semantic_losses": {
+          "table_fallback_count": 0,
+          "table_layout_degraded_count": 0,
+          "table_semantic_loss_count": 0,
+          "formula_fallback_count": 0,
+          "formula_missing_count": 0,
+          "formula_diagnostics": []
+        }
+      },
+      "asset": {
+        "requested": true,
+        "profile": "body",
+        "audited": true,
+        "expected": 0,
+        "discovered": 0,
+        "attempted": 0,
+        "local": 0,
+        "full_size": 0,
+        "accepted_preview": 0,
+        "fallback_preview": 0,
+        "failed": 0,
+        "placeholder_suspected": 0,
+        "not_archived": 0,
+        "remote_link_count": 0,
+        "remote_only_count": 0,
+        "body_assets": {
+          "discovered": 0,
+          "attempted": 0,
+          "local": 0,
+          "full_size": 0,
+          "preview": 0,
+          "failed": 0,
+          "not_archived": 0,
+          "remote_only_count": 0
+        },
+        "require_local_body_assets": false,
+        "require_full_size_body_assets": false,
+        "local_body_assets_satisfied": true,
+        "full_size_body_assets_satisfied": true,
+        "failure_codes": [],
+        "issue_codes": [],
+        "status": "not_applicable"
+      },
+      "output": {
+        "status": "complete"
+      },
+      "provenance": {
+        "status": "partial",
+        "source": "elsevier_xml",
+        "acquisition": {
+          "provider": "elsevier",
+          "route": "xml_api",
+          "representation": "xml",
+          "transport": "api",
+          "fallback_used": true
+        },
+        "fallback_codes": [
+          "browser_runtime_prepare_timeout"
+        ],
+        "warning_codes": [],
+        "failure_codes": [
+          "browser_runtime_prepare_timeout"
+        ]
+      }
+    },
+    "trace": [
+      {
+        "stage": "fulltext",
+        "component": "wiley_html",
+        "outcome": "fail",
+        "code": "browser_runtime_prepare_timeout",
+        "message": null,
+        "provider": null,
+        "route": null,
+        "span_id": null,
+        "attempt_id": null,
+        "parent_span_id": null,
+        "attempt": null,
+        "http_status": null,
+        "error_category": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "target": null,
+        "target_sha256": null,
+        "started_at": null,
+        "finished_at": null,
+        "duration_ms": null
+      },
+      {
+        "stage": "fulltext",
+        "component": "wiley_pdf_fallback",
+        "outcome": "ok",
+        "code": null,
+        "message": null,
+        "provider": null,
+        "route": null,
+        "span_id": null,
+        "attempt_id": null,
+        "parent_span_id": null,
+        "attempt": null,
+        "http_status": null,
+        "error_category": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "target": null,
+        "target_sha256": null,
+        "started_at": null,
+        "finished_at": null,
+        "duration_ms": null
+      }
+    ],
+    "warnings": [],
+    "error": null,
+    "output_artifacts": [
+      {
+        "path": "output/unknown_unknown_10.5555_degraded.md",
+        "kind": "primary_markdown",
+        "route": null,
+        "failure_code": null,
+        "size": 1209,
+        "sha256": "bb63c6486853e786874d6a73508a90196c8c2670065fa7a9cbecf5e181b6cfc9",
+        "mtime": "2026-12-02T06:10:12.601469Z",
+        "completed_at": "2026-12-02T06:10:12.601630Z",
+        "verification_status": "verified"
+      },
+      {
+        "path": "output/.paper-fetch-results/71075b1b-e070-434f-ab90-357ec6971bc0/1/body.md",
+        "kind": "reading_markdown",
+        "route": null,
+        "failure_code": null,
+        "size": 1209,
+        "sha256": "bb63c6486853e786874d6a73508a90196c8c2670065fa7a9cbecf5e181b6cfc9",
+        "mtime": "2026-12-02T06:10:12.601989Z",
+        "completed_at": "2026-12-02T06:10:12.601630Z",
+        "verification_status": "verified"
+      },
+      {
+        "path": "output/.paper-fetch-results/71075b1b-e070-434f-ab90-357ec6971bc0/1/sections.json",
+        "kind": "section_index",
+        "route": null,
+        "failure_code": null,
+        "size": 455,
+        "sha256": "aa3f630734b528dcf6f331bfd6f2186df238696dd0f41fedf025cdd02363b80c",
+        "mtime": "2026-12-02T06:10:12.602297Z",
+        "completed_at": "2026-12-02T06:10:12.601630Z",
+        "verification_status": "verified"
+      },
+      {
+        "path": "output/.paper-fetch-results/71075b1b-e070-434f-ab90-357ec6971bc0/1/images.json",
+        "kind": "image_index",
+        "route": null,
+        "failure_code": null,
+        "size": 473,
+        "sha256": "1e8a19cb8056d36e4467fac2f3876ed95290c2841c81ebfc7acc396609a166ff",
+        "mtime": "2026-12-02T06:10:12.602656Z",
+        "completed_at": "2026-12-02T06:10:12.601630Z",
+        "verification_status": "verified"
+      },
+      {
+        "path": "output/.paper-fetch-results/71075b1b-e070-434f-ab90-357ec6971bc0/1/diagnostics.json",
+        "kind": "diagnostic",
+        "route": null,
+        "failure_code": null,
+        "size": 1287,
+        "sha256": "237524ef5dbc953ffd29cf33ef14c07aadad66059152f3562466bb6775a39838",
+        "mtime": "2026-12-02T06:10:12.603285Z",
+        "completed_at": "2026-12-02T06:10:12.601630Z",
+        "verification_status": "verified"
+      }
+    ]
+  },
+  "limited": {
+    "schema_version": 3,
+    "tool_version": "8.4.0",
+    "run_id": "fca1382c-bc29-4d2d-ae1a-628bb05ec63e",
+    "record_id": "e97aaf04-ac4b-46ef-a19c-f16b70103644",
+    "index": 1,
+    "attempt": 1,
+    "request": {
+      "query": "10.5555/limited",
+      "parameters": {
+        "modes": [
+          "article",
+          "markdown"
+        ],
+        "format": "markdown",
+        "strategy": {
+          "allow_metadata_only_fallback": true,
+          "asset_profile": "body",
+          "require_local_body_assets": false,
+          "require_full_size_body_assets": false
+        },
+        "render": {
+          "include_refs": "all",
+          "asset_profile": "body",
+          "max_tokens": "full_text"
+        },
+        "artifact_mode": "markdown-assets",
+        "save_markdown": false,
+        "output": "-",
+        "output_dir": "output",
+        "primary_output_to_output_dir": true,
+        "save_output_copy": false
+      }
+    },
+    "request_fingerprint": "905f1c63423cd67ad614737dfe2336e72bcf2906d175f82fbdc376a4210bc010",
+    "record_status": "completed",
+    "started_at": "2026-12-02T06:10:12.936558Z",
+    "completed_at": "2026-12-02T06:10:13.029352Z",
+    "acceptance": {
+      "schema_version": 3,
+      "overall": "limited",
+      "target": "paper",
+      "identity": {
+        "status": "resolved",
+        "doi": "10.5555/limited",
+        "expected_doi": "10.5555/limited",
+        "title": "10.5555 limited",
+        "candidate_count": 0,
+        "canonical_landing_url": null,
+        "canonical_landing_verified": false,
+        "canonical_landing_unique": false,
+        "codes": []
+      },
+      "fetch": {
+        "status": "ok",
+        "code": null
+      },
+      "content": {
+        "requested": true,
+        "status": "abstract_only",
+        "has_fulltext": false,
+        "has_abstract": true,
+        "token_estimate": 5,
+        "semantic_losses": {
+          "table_fallback_count": 0,
+          "table_layout_degraded_count": 0,
+          "table_semantic_loss_count": 0,
+          "formula_fallback_count": 0,
+          "formula_missing_count": 0,
+          "formula_diagnostics": []
+        }
+      },
+      "asset": {
+        "requested": true,
+        "profile": "body",
+        "audited": true,
+        "expected": 0,
+        "discovered": 0,
+        "attempted": 0,
+        "local": 0,
+        "full_size": 0,
+        "accepted_preview": 0,
+        "fallback_preview": 0,
+        "failed": 0,
+        "placeholder_suspected": 0,
+        "not_archived": 0,
+        "remote_link_count": 0,
+        "remote_only_count": 0,
+        "body_assets": {
+          "discovered": 0,
+          "attempted": 0,
+          "local": 0,
+          "full_size": 0,
+          "preview": 0,
+          "failed": 0,
+          "not_archived": 0,
+          "remote_only_count": 0
+        },
+        "require_local_body_assets": false,
+        "require_full_size_body_assets": false,
+        "local_body_assets_satisfied": true,
+        "full_size_body_assets_satisfied": true,
+        "failure_codes": [],
+        "issue_codes": [],
+        "status": "not_applicable"
+      },
+      "output": {
+        "status": "complete"
+      },
+      "provenance": {
+        "status": "partial",
+        "source": "elsevier_xml",
+        "acquisition": {
+          "provider": "elsevier",
+          "route": "xml_api",
+          "representation": "xml",
+          "transport": "api",
+          "fallback_used": false
+        },
+        "fallback_codes": [],
+        "warning_codes": [],
+        "failure_codes": []
+      }
+    },
+    "trace": [
+      {
+        "stage": "resolve",
+        "component": "doi_selected",
+        "outcome": "ok",
+        "code": null,
+        "message": null,
+        "provider": null,
+        "route": null,
+        "span_id": null,
+        "attempt_id": null,
+        "parent_span_id": null,
+        "attempt": null,
+        "http_status": null,
+        "error_category": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "target": null,
+        "target_sha256": null,
+        "started_at": null,
+        "finished_at": null,
+        "duration_ms": null
+      },
+      {
+        "stage": "fulltext",
+        "component": "elsevier",
+        "outcome": "ok",
+        "code": null,
+        "message": null,
+        "provider": "elsevier",
+        "route": "xml",
+        "span_id": null,
+        "attempt_id": null,
+        "parent_span_id": null,
+        "attempt": null,
+        "http_status": null,
+        "error_category": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "target": null,
+        "target_sha256": null,
+        "started_at": null,
+        "finished_at": null,
+        "duration_ms": null
+      }
+    ],
+    "warnings": [],
+    "error": null,
+    "output_artifacts": [
+      {
+        "path": "output/unknown_unknown_10.5555_limited.md",
+        "kind": "primary_markdown",
+        "route": null,
+        "failure_code": null,
+        "size": 340,
+        "sha256": "15697655857437d5aff68255c5e888b31e500678bf57492485f5333af4eb2c0a",
+        "mtime": "2026-12-02T06:10:13.029198Z",
+        "completed_at": "2026-12-02T06:10:13.029352Z",
+        "verification_status": "verified"
+      },
+      {
+        "path": "output/.paper-fetch-results/fca1382c-bc29-4d2d-ae1a-628bb05ec63e/1/body.md",
+        "kind": "reading_markdown",
+        "route": null,
+        "failure_code": null,
+        "size": 340,
+        "sha256": "15697655857437d5aff68255c5e888b31e500678bf57492485f5333af4eb2c0a",
+        "mtime": "2026-12-02T06:10:13.029691Z",
+        "completed_at": "2026-12-02T06:10:13.029352Z",
+        "verification_status": "verified"
+      },
+      {
+        "path": "output/.paper-fetch-results/fca1382c-bc29-4d2d-ae1a-628bb05ec63e/1/sections.json",
+        "kind": "section_index",
+        "route": null,
+        "failure_code": null,
+        "size": 185,
+        "sha256": "311ac800078856deb70f1afce1a20d1c4869c03ae622838033a6cee6a7e69789",
+        "mtime": "2026-12-02T06:10:13.029969Z",
+        "completed_at": "2026-12-02T06:10:13.029352Z",
+        "verification_status": "verified"
+      },
+      {
+        "path": "output/.paper-fetch-results/fca1382c-bc29-4d2d-ae1a-628bb05ec63e/1/images.json",
+        "kind": "image_index",
+        "route": null,
+        "failure_code": null,
+        "size": 471,
+        "sha256": "2dc6c4f08bede1cc958c93ea4c674cdb4a9073d5e24bdd5bcd946a2d42ea6ec9",
+        "mtime": "2026-12-02T06:10:13.030304Z",
+        "completed_at": "2026-12-02T06:10:13.029352Z",
+        "verification_status": "verified"
+      },
+      {
+        "path": "output/.paper-fetch-results/fca1382c-bc29-4d2d-ae1a-628bb05ec63e/1/diagnostics.json",
+        "kind": "diagnostic",
+        "route": null,
+        "failure_code": null,
+        "size": 1253,
+        "sha256": "f2501a40c2e5eb0ff4f63bab2034652fc4e73c80387d1ee9eb3c3335419728c2",
+        "mtime": "2026-12-02T06:10:13.030951Z",
+        "completed_at": "2026-12-02T06:10:13.029352Z",
+        "verification_status": "verified"
+      }
+    ]
+  },
+  "failure": {
+    "schema_version": 3,
+    "tool_version": "8.4.0",
+    "run_id": "621fb21a-a312-4d4f-8ab0-496b49a26c55",
+    "record_id": "8ce29f1f-6094-45cf-bb54-cdf13e4ab4a4",
+    "index": 1,
+    "attempt": 1,
+    "request": {
+      "query": "10.5555/failure",
+      "parameters": {
+        "modes": [
+          "article",
+          "markdown"
+        ],
+        "format": "markdown",
+        "strategy": {
+          "allow_metadata_only_fallback": true,
+          "asset_profile": "body",
+          "require_local_body_assets": false,
+          "require_full_size_body_assets": false
+        },
+        "render": {
+          "include_refs": "all",
+          "asset_profile": "body",
+          "max_tokens": "full_text"
+        },
+        "artifact_mode": "markdown-assets",
+        "save_markdown": false,
+        "output": "-",
+        "output_dir": "output",
+        "primary_output_to_output_dir": true,
+        "save_output_copy": false
+      }
+    },
+    "request_fingerprint": "485f3ec33ee2e44c2cf298ce822a8df5e6d6c1ec5d0a2f76322fd972331cc5fd",
+    "record_status": "failed",
+    "started_at": "2026-12-02T06:10:13.369018Z",
+    "completed_at": "2026-12-02T06:10:13.455609Z",
+    "acceptance": {
+      "schema_version": 3,
+      "overall": "failed",
+      "target": "paper",
+      "identity": {
+        "status": "unavailable",
+        "doi": null,
+        "expected_doi": "10.5555/failure",
+        "title": null,
+        "candidate_count": 0,
+        "canonical_landing_url": null,
+        "canonical_landing_verified": false,
+        "canonical_landing_unique": false,
+        "codes": [
+          "browser_context_create_failed"
+        ]
+      },
+      "fetch": {
+        "status": "failed",
+        "code": "browser_context_create_failed"
+      },
+      "content": {
+        "requested": true,
+        "status": "unavailable",
+        "has_fulltext": false,
+        "has_abstract": false,
+        "token_estimate": 0,
+        "semantic_losses": {
+          "table_fallback_count": 0,
+          "table_layout_degraded_count": 0,
+          "table_semantic_loss_count": 0,
+          "formula_fallback_count": 0,
+          "formula_missing_count": 0,
+          "formula_diagnostics": []
+        }
+      },
+      "asset": {
+        "requested": true,
+        "profile": "body",
+        "audited": false,
+        "expected": null,
+        "discovered": 0,
+        "attempted": 0,
+        "local": 0,
+        "full_size": 0,
+        "accepted_preview": 0,
+        "fallback_preview": 0,
+        "failed": 0,
+        "placeholder_suspected": 0,
+        "not_archived": 0,
+        "remote_link_count": 0,
+        "remote_only_count": 0,
+        "body_assets": {
+          "discovered": 0,
+          "attempted": 0,
+          "local": 0,
+          "full_size": 0,
+          "preview": 0,
+          "failed": 0,
+          "not_archived": 0,
+          "remote_only_count": 0
+        },
+        "require_local_body_assets": false,
+        "require_full_size_body_assets": false,
+        "local_body_assets_satisfied": true,
+        "full_size_body_assets_satisfied": true,
+        "failure_codes": [],
+        "issue_codes": [],
+        "status": "unavailable"
+      },
+      "output": {
+        "status": "missing"
+      },
+      "provenance": {
+        "status": "missing",
+        "source": null,
+        "acquisition": null,
+        "fallback_codes": [],
+        "warning_codes": [],
+        "failure_codes": [
+          "browser_context_create_failed"
+        ]
+      }
+    },
+    "trace": [],
+    "warnings": [],
+    "error": {
+      "status": "browser_context_create_failed",
+      "reason": "Synthetic browser failure",
+      "provider": null,
+      "route": null,
+      "stage": null,
+      "http_status": null,
+      "error_category": null,
+      "retryable": null,
+      "retry_after_seconds": null,
+      "details": {},
+      "warnings": [],
+      "events": []
+    },
+    "output_artifacts": [
+      {
+        "path": "output/.paper-fetch-results/621fb21a-a312-4d4f-8ab0-496b49a26c55/1/diagnostics.json",
+        "kind": "diagnostic",
+        "route": null,
+        "failure_code": null,
+        "size": 294,
+        "sha256": "19e4524e87af93c5c360a1d91c446c2d50588fff910cf7bae118ff8204a2e458",
+        "mtime": "2026-12-02T06:10:13.456512Z",
+        "completed_at": "2026-12-02T06:10:13.455609Z",
+        "verification_status": "verified"
+      }
+    ]
+  },
+  "auth": {
+    "schema_version": 3,
+    "tool_version": "8.4.0",
+    "run_id": "7b73df48-549f-487d-bed1-b4b70fe13737",
+    "record_id": "98d3b9a2-5f0e-48e2-bd52-31ee6ba8d630",
+    "index": 1,
+    "attempt": 1,
+    "request": {
+      "query": "10.5555/auth",
+      "parameters": {
+        "modes": [
+          "article",
+          "markdown"
+        ],
+        "format": "markdown",
+        "strategy": {
+          "allow_metadata_only_fallback": true,
+          "asset_profile": "body",
+          "require_local_body_assets": false,
+          "require_full_size_body_assets": false
+        },
+        "render": {
+          "include_refs": "all",
+          "asset_profile": "body",
+          "max_tokens": "full_text"
+        },
+        "artifact_mode": "markdown-assets",
+        "save_markdown": false,
+        "output": "-",
+        "output_dir": "output",
+        "primary_output_to_output_dir": true,
+        "save_output_copy": false
+      }
+    },
+    "request_fingerprint": "babb35fc5f3a8dc0aa1ae4fb5c5245995f1adb65df3526e7a92e9eb0ef1e71e1",
+    "record_status": "failed",
+    "started_at": "2026-12-02T06:10:13.790263Z",
+    "completed_at": "2026-12-02T06:10:13.881548Z",
+    "acceptance": {
+      "schema_version": 3,
+      "overall": "action_required",
+      "target": "paper",
+      "identity": {
+        "status": "unavailable",
+        "doi": null,
+        "expected_doi": "10.5555/auth",
+        "title": null,
+        "candidate_count": 0,
+        "canonical_landing_url": null,
+        "canonical_landing_verified": false,
+        "canonical_landing_unique": false,
+        "codes": [
+          "auth_required"
+        ]
+      },
+      "fetch": {
+        "status": "action_required",
+        "code": "auth_required"
+      },
+      "content": {
+        "requested": true,
+        "status": "unavailable",
+        "has_fulltext": false,
+        "has_abstract": false,
+        "token_estimate": 0,
+        "semantic_losses": {
+          "table_fallback_count": 0,
+          "table_layout_degraded_count": 0,
+          "table_semantic_loss_count": 0,
+          "formula_fallback_count": 0,
+          "formula_missing_count": 0,
+          "formula_diagnostics": []
+        }
+      },
+      "asset": {
+        "requested": true,
+        "profile": "body",
+        "audited": false,
+        "expected": null,
+        "discovered": 0,
+        "attempted": 0,
+        "local": 0,
+        "full_size": 0,
+        "accepted_preview": 0,
+        "fallback_preview": 0,
+        "failed": 0,
+        "placeholder_suspected": 0,
+        "not_archived": 0,
+        "remote_link_count": 0,
+        "remote_only_count": 0,
+        "body_assets": {
+          "discovered": 0,
+          "attempted": 0,
+          "local": 0,
+          "full_size": 0,
+          "preview": 0,
+          "failed": 0,
+          "not_archived": 0,
+          "remote_only_count": 0
+        },
+        "require_local_body_assets": false,
+        "require_full_size_body_assets": false,
+        "local_body_assets_satisfied": true,
+        "full_size_body_assets_satisfied": true,
+        "failure_codes": [],
+        "issue_codes": [],
+        "status": "unavailable"
+      },
+      "output": {
+        "status": "missing"
+      },
+      "provenance": {
+        "status": "missing",
+        "source": null,
+        "acquisition": null,
+        "fallback_codes": [],
+        "warning_codes": [],
+        "failure_codes": [
+          "auth_required"
+        ]
+      }
+    },
+    "trace": [],
+    "warnings": [],
+    "error": {
+      "status": "auth_required",
+      "reason": "Manual authentication required.",
+      "provider": "wiley",
+      "route": "browser_html",
+      "stage": "fulltext",
+      "http_status": null,
+      "error_category": null,
+      "retryable": null,
+      "retry_after_seconds": null,
+      "details": {},
+      "warnings": [],
+      "events": []
+    },
+    "output_artifacts": [
+      {
+        "path": "output/.paper-fetch-results/7b73df48-549f-487d-bed1-b4b70fe13737/1/diagnostics.json",
+        "kind": "diagnostic",
+        "route": null,
+        "failure_code": null,
+        "size": 303,
+        "sha256": "16102e8d062804ab05ed08213e10f98c86312e45ee0dece0a3585efc10cb93bc",
+        "mtime": "2026-12-02T06:10:13.882463Z",
+        "completed_at": "2026-12-02T06:10:13.881548Z",
+        "verification_status": "verified"
+      }
+    ]
+  },
+  "gated": {
+    "schema_version": 3,
+    "tool_version": "8.4.0",
+    "run_id": "14c08545-f5b3-4d6a-9c5e-4687dce45110",
+    "record_id": "be6eaf7e-2bcc-4750-a53d-8e11b0037937",
+    "index": 1,
+    "attempt": 1,
+    "request": {
+      "query": "10.5555/gated",
+      "parameters": {
+        "modes": [
+          "article",
+          "markdown"
+        ],
+        "format": "markdown",
+        "strategy": {
+          "allow_metadata_only_fallback": true,
+          "asset_profile": "body",
+          "require_local_body_assets": false,
+          "require_full_size_body_assets": false
+        },
+        "render": {
+          "include_refs": "all",
+          "asset_profile": "body",
+          "max_tokens": "full_text"
+        },
+        "artifact_mode": "markdown-assets",
+        "save_markdown": false,
+        "output": "-",
+        "output_dir": "output",
+        "primary_output_to_output_dir": true,
+        "save_output_copy": false
+      }
+    },
+    "request_fingerprint": "4b95be25abd239051d5ac61cbf606bd70c309c9e60513b53314e412040bc4bb6",
+    "record_status": "aborted",
+    "started_at": "2026-12-02T06:10:14.243598Z",
+    "completed_at": "2026-12-02T06:10:14.341123Z",
+    "acceptance": {
+      "schema_version": 3,
+      "overall": "failed",
+      "target": "paper",
+      "identity": {
+        "status": "unavailable",
+        "doi": null,
+        "expected_doi": "10.5555/gated",
+        "title": null,
+        "candidate_count": 0,
+        "canonical_landing_url": null,
+        "canonical_landing_verified": false,
+        "canonical_landing_unique": false,
+        "codes": [
+          "request_cancelled"
+        ]
+      },
+      "fetch": {
+        "status": "failed",
+        "code": "request_cancelled"
+      },
+      "content": {
+        "requested": true,
+        "status": "unavailable",
+        "has_fulltext": false,
+        "has_abstract": false,
+        "token_estimate": 0,
+        "semantic_losses": {
+          "table_fallback_count": 0,
+          "table_layout_degraded_count": 0,
+          "table_semantic_loss_count": 0,
+          "formula_fallback_count": 0,
+          "formula_missing_count": 0,
+          "formula_diagnostics": []
+        }
+      },
+      "asset": {
+        "requested": true,
+        "profile": "body",
+        "audited": false,
+        "expected": null,
+        "discovered": 0,
+        "attempted": 0,
+        "local": 0,
+        "full_size": 0,
+        "accepted_preview": 0,
+        "fallback_preview": 0,
+        "failed": 0,
+        "placeholder_suspected": 0,
+        "not_archived": 0,
+        "remote_link_count": 0,
+        "remote_only_count": 0,
+        "body_assets": {
+          "discovered": 0,
+          "attempted": 0,
+          "local": 0,
+          "full_size": 0,
+          "preview": 0,
+          "failed": 0,
+          "not_archived": 0,
+          "remote_only_count": 0
+        },
+        "require_local_body_assets": false,
+        "require_full_size_body_assets": false,
+        "local_body_assets_satisfied": true,
+        "full_size_body_assets_satisfied": true,
+        "failure_codes": [],
+        "issue_codes": [],
+        "status": "unavailable"
+      },
+      "output": {
+        "status": "missing"
+      },
+      "provenance": {
+        "status": "missing",
+        "source": null,
+        "acquisition": null,
+        "fallback_codes": [],
+        "warning_codes": [],
+        "failure_codes": [
+          "request_cancelled"
+        ]
+      }
+    },
+    "trace": [],
+    "warnings": [],
+    "error": {
+      "status": "aborted",
+      "reason": "Request cancelled.",
+      "code": "request_cancelled"
+    },
+    "output_artifacts": [
+      {
+        "path": "output/.paper-fetch-results/14c08545-f5b3-4d6a-9c5e-4687dce45110/1/diagnostics.json",
+        "kind": "diagnostic",
+        "route": null,
+        "failure_code": null,
+        "size": 90,
+        "sha256": "169c1cc6c0e5036afbe876a5e9d7e295714d171df2816a5391f3183be07e357d",
+        "mtime": "2026-12-02T06:10:14.342090Z",
+        "completed_at": "2026-12-02T06:10:14.341123Z",
+        "verification_status": "verified"
+      }
+    ]
+  },
+  "rate1": {
+    "schema_version": 3,
+    "tool_version": "8.4.0",
+    "run_id": "aa28b2e8-2629-497f-be3b-8d31d731f77f",
+    "record_id": "59f871b0-7a73-57e2-90c3-8f0fd9402c55",
+    "index": 1,
+    "attempt": 1,
+    "request": {
+      "query": "10.1016/rate1",
+      "parameters": {
+        "modes": [
+          "article",
+          "markdown"
+        ],
+        "format": "markdown",
+        "strategy": {
+          "allow_metadata_only_fallback": true,
+          "asset_profile": "body",
+          "require_local_body_assets": false,
+          "require_full_size_body_assets": false
+        },
+        "render": {
+          "include_refs": "all",
+          "asset_profile": "body",
+          "max_tokens": "full_text"
+        },
+        "artifact_mode": "markdown-assets",
+        "save_markdown": false,
+        "output": "-",
+        "output_dir": "output",
+        "primary_output_to_output_dir": true,
+        "save_output_copy": false
+      }
+    },
+    "request_fingerprint": "17e639c3f3cdfe9e372a6bad055c81f03e858756a72fe3a81fd885784ad0bdeb",
+    "record_status": "failed",
+    "started_at": "2026-12-02T06:10:14.784385Z",
+    "completed_at": "2026-12-02T06:10:14.787611Z",
+    "acceptance": {
+      "schema_version": 3,
+      "overall": "action_required",
+      "target": "paper",
+      "identity": {
+        "status": "unavailable",
+        "doi": null,
+        "expected_doi": "10.1016/rate1",
+        "title": null,
+        "candidate_count": 0,
+        "canonical_landing_url": null,
+        "canonical_landing_verified": false,
+        "canonical_landing_unique": false,
+        "codes": [
+          "rate_limited"
+        ]
+      },
+      "fetch": {
+        "status": "action_required",
+        "code": "rate_limited"
+      },
+      "content": {
+        "requested": true,
+        "status": "unavailable",
+        "has_fulltext": false,
+        "has_abstract": false,
+        "token_estimate": 0,
+        "semantic_losses": {
+          "table_fallback_count": 0,
+          "table_layout_degraded_count": 0,
+          "table_semantic_loss_count": 0,
+          "formula_fallback_count": 0,
+          "formula_missing_count": 0,
+          "formula_diagnostics": []
+        }
+      },
+      "asset": {
+        "requested": true,
+        "profile": "body",
+        "audited": false,
+        "expected": null,
+        "discovered": 0,
+        "attempted": 0,
+        "local": 0,
+        "full_size": 0,
+        "accepted_preview": 0,
+        "fallback_preview": 0,
+        "failed": 0,
+        "placeholder_suspected": 0,
+        "not_archived": 0,
+        "remote_link_count": 0,
+        "remote_only_count": 0,
+        "body_assets": {
+          "discovered": 0,
+          "attempted": 0,
+          "local": 0,
+          "full_size": 0,
+          "preview": 0,
+          "failed": 0,
+          "not_archived": 0,
+          "remote_only_count": 0
+        },
+        "require_local_body_assets": false,
+        "require_full_size_body_assets": false,
+        "local_body_assets_satisfied": true,
+        "full_size_body_assets_satisfied": true,
+        "failure_codes": [],
+        "issue_codes": [],
+        "status": "unavailable"
+      },
+      "output": {
+        "status": "missing"
+      },
+      "provenance": {
+        "status": "missing",
+        "source": null,
+        "acquisition": null,
+        "fallback_codes": [],
+        "warning_codes": [],
+        "failure_codes": [
+          "rate_limited"
+        ]
+      }
+    },
+    "trace": [],
+    "warnings": [],
+    "error": {
+      "status": "rate_limited",
+      "reason": "Slow down.",
+      "provider": null,
+      "route": null,
+      "stage": null,
+      "http_status": null,
+      "error_category": null,
+      "retryable": null,
+      "retry_after_seconds": 7,
+      "details": {},
+      "warnings": [],
+      "events": []
+    },
+    "output_artifacts": [
+      {
+        "path": "output/.paper-fetch-results/aa28b2e8-2629-497f-be3b-8d31d731f77f/1/diagnostics.json",
+        "kind": "diagnostic",
+        "route": null,
+        "failure_code": null,
+        "size": 259,
+        "sha256": "0b4937f69460e134ba4c3cf74ab99a676ed86a9d143ae11ad9556fc530c4ceae",
+        "mtime": "2026-12-02T06:10:14.788507Z",
+        "completed_at": "2026-12-02T06:10:14.787611Z",
+        "verification_status": "verified"
+      }
+    ]
+  },
+  "rate2": {
+    "schema_version": 3,
+    "tool_version": "8.4.0",
+    "run_id": "aa28b2e8-2629-497f-be3b-8d31d731f77f",
+    "record_id": "736273c1-664d-58e4-a223-05c85ca32924",
+    "index": 2,
+    "attempt": 1,
+    "request": {
+      "query": "10.1016/rate2",
+      "parameters": {
+        "modes": [
+          "article",
+          "markdown"
+        ],
+        "format": "markdown",
+        "strategy": {
+          "allow_metadata_only_fallback": true,
+          "asset_profile": "body",
+          "require_local_body_assets": false,
+          "require_full_size_body_assets": false
+        },
+        "render": {
+          "include_refs": "all",
+          "asset_profile": "body",
+          "max_tokens": "full_text"
+        },
+        "artifact_mode": "markdown-assets",
+        "save_markdown": false,
+        "output": "-",
+        "output_dir": "output",
+        "primary_output_to_output_dir": true,
+        "save_output_copy": false
+      }
+    },
+    "request_fingerprint": "c97b94e022d695083690400adcb39f1651a409f26eb2218b4bdd7ff2f304fad0",
+    "record_status": "aborted",
+    "started_at": "2026-12-02T06:10:14.790304Z",
+    "completed_at": "2026-12-02T06:10:14.790304Z",
+    "acceptance": {
+      "schema_version": 3,
+      "overall": "action_required",
+      "target": "paper",
+      "identity": {
+        "status": "unavailable",
+        "doi": null,
+        "expected_doi": "10.1016/rate2",
+        "title": null,
+        "candidate_count": 0,
+        "canonical_landing_url": null,
+        "canonical_landing_verified": false,
+        "canonical_landing_unique": false,
+        "codes": [
+          "rate_limited"
+        ]
+      },
+      "fetch": {
+        "status": "action_required",
+        "code": "rate_limited"
+      },
+      "content": {
+        "requested": true,
+        "status": "unavailable",
+        "has_fulltext": false,
+        "has_abstract": false,
+        "token_estimate": 0,
+        "semantic_losses": {
+          "table_fallback_count": 0,
+          "table_layout_degraded_count": 0,
+          "table_semantic_loss_count": 0,
+          "formula_fallback_count": 0,
+          "formula_missing_count": 0,
+          "formula_diagnostics": []
+        }
+      },
+      "asset": {
+        "requested": true,
+        "profile": "body",
+        "audited": false,
+        "expected": null,
+        "discovered": 0,
+        "attempted": 0,
+        "local": 0,
+        "full_size": 0,
+        "accepted_preview": 0,
+        "fallback_preview": 0,
+        "failed": 0,
+        "placeholder_suspected": 0,
+        "not_archived": 0,
+        "remote_link_count": 0,
+        "remote_only_count": 0,
+        "body_assets": {
+          "discovered": 0,
+          "attempted": 0,
+          "local": 0,
+          "full_size": 0,
+          "preview": 0,
+          "failed": 0,
+          "not_archived": 0,
+          "remote_only_count": 0
+        },
+        "require_local_body_assets": false,
+        "require_full_size_body_assets": false,
+        "local_body_assets_satisfied": true,
+        "full_size_body_assets_satisfied": true,
+        "failure_codes": [],
+        "issue_codes": [],
+        "status": "unavailable"
+      },
+      "output": {
+        "status": "missing"
+      },
+      "provenance": {
+        "status": "missing",
+        "source": null,
+        "acquisition": null,
+        "fallback_codes": [],
+        "warning_codes": [],
+        "failure_codes": [
+          "rate_limited"
+        ]
+      }
+    },
+    "trace": [],
+    "warnings": [],
+    "error": {
+      "status": "aborted",
+      "reason": "Item was not scheduled because its provider/resource lane was rate limited.",
+      "code": "rate_limited",
+      "retry_after_seconds": 7.0
+    },
+    "output_artifacts": [
+      {
+        "path": "output/.paper-fetch-results/aa28b2e8-2629-497f-be3b-8d31d731f77f/2/diagnostics.json",
+        "kind": "diagnostic",
+        "route": null,
+        "failure_code": null,
+        "size": 172,
+        "sha256": "22a92b83ea3874999678a84f5eab2e59878ffbc7d2124049cd20c37d7862da9e",
+        "mtime": "2026-12-02T06:10:14.790588Z",
+        "completed_at": "2026-12-02T06:10:14.790304Z",
+        "verification_status": "verified"
+      }
+    ]
+  },
+  "rate3": {
+    "schema_version": 3,
+    "tool_version": "8.4.0",
+    "run_id": "aa28b2e8-2629-497f-be3b-8d31d731f77f",
+    "record_id": "901ce4d0-a0d3-51cd-bc1e-5bfa650fd2e5",
+    "index": 3,
+    "attempt": 1,
+    "request": {
+      "query": "10.1016/rate3",
+      "parameters": {
+        "modes": [
+          "article",
+          "markdown"
+        ],
+        "format": "markdown",
+        "strategy": {
+          "allow_metadata_only_fallback": true,
+          "asset_profile": "body",
+          "require_local_body_assets": false,
+          "require_full_size_body_assets": false
+        },
+        "render": {
+          "include_refs": "all",
+          "asset_profile": "body",
+          "max_tokens": "full_text"
+        },
+        "artifact_mode": "markdown-assets",
+        "save_markdown": false,
+        "output": "-",
+        "output_dir": "output",
+        "primary_output_to_output_dir": true,
+        "save_output_copy": false
+      }
+    },
+    "request_fingerprint": "13b4cd74b32df82f8a8b0cb2648d7871ccd744b2abf964868e7c3688a67cb923",
+    "record_status": "aborted",
+    "started_at": "2026-12-02T06:10:14.791722Z",
+    "completed_at": "2026-12-02T06:10:14.791722Z",
+    "acceptance": {
+      "schema_version": 3,
+      "overall": "action_required",
+      "target": "paper",
+      "identity": {
+        "status": "unavailable",
+        "doi": null,
+        "expected_doi": "10.1016/rate3",
+        "title": null,
+        "candidate_count": 0,
+        "canonical_landing_url": null,
+        "canonical_landing_verified": false,
+        "canonical_landing_unique": false,
+        "codes": [
+          "rate_limited"
+        ]
+      },
+      "fetch": {
+        "status": "action_required",
+        "code": "rate_limited"
+      },
+      "content": {
+        "requested": true,
+        "status": "unavailable",
+        "has_fulltext": false,
+        "has_abstract": false,
+        "token_estimate": 0,
+        "semantic_losses": {
+          "table_fallback_count": 0,
+          "table_layout_degraded_count": 0,
+          "table_semantic_loss_count": 0,
+          "formula_fallback_count": 0,
+          "formula_missing_count": 0,
+          "formula_diagnostics": []
+        }
+      },
+      "asset": {
+        "requested": true,
+        "profile": "body",
+        "audited": false,
+        "expected": null,
+        "discovered": 0,
+        "attempted": 0,
+        "local": 0,
+        "full_size": 0,
+        "accepted_preview": 0,
+        "fallback_preview": 0,
+        "failed": 0,
+        "placeholder_suspected": 0,
+        "not_archived": 0,
+        "remote_link_count": 0,
+        "remote_only_count": 0,
+        "body_assets": {
+          "discovered": 0,
+          "attempted": 0,
+          "local": 0,
+          "full_size": 0,
+          "preview": 0,
+          "failed": 0,
+          "not_archived": 0,
+          "remote_only_count": 0
+        },
+        "require_local_body_assets": false,
+        "require_full_size_body_assets": false,
+        "local_body_assets_satisfied": true,
+        "full_size_body_assets_satisfied": true,
+        "failure_codes": [],
+        "issue_codes": [],
+        "status": "unavailable"
+      },
+      "output": {
+        "status": "missing"
+      },
+      "provenance": {
+        "status": "missing",
+        "source": null,
+        "acquisition": null,
+        "fallback_codes": [],
+        "warning_codes": [],
+        "failure_codes": [
+          "rate_limited"
+        ]
+      }
+    },
+    "trace": [],
+    "warnings": [],
+    "error": {
+      "status": "aborted",
+      "reason": "Item was not scheduled because its provider/resource lane was rate limited.",
+      "code": "rate_limited",
+      "retry_after_seconds": 7.0
+    },
+    "output_artifacts": [
+      {
+        "path": "output/.paper-fetch-results/aa28b2e8-2629-497f-be3b-8d31d731f77f/3/diagnostics.json",
+        "kind": "diagnostic",
+        "route": null,
+        "failure_code": null,
+        "size": 172,
+        "sha256": "22a92b83ea3874999678a84f5eab2e59878ffbc7d2124049cd20c37d7862da9e",
+        "mtime": "2026-12-02T06:10:14.791976Z",
+        "completed_at": "2026-12-02T06:10:14.791722Z",
+        "verification_status": "verified"
+      }
+    ]
+  }
+}

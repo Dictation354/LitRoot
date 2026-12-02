@@ -85,7 +85,7 @@ function candidates(value: unknown): IdentityCandidate[] {
 }
 
 export function isReceipt(value: UnknownRecord): boolean {
-  return value.contract === 'paper-fetch/receipt' && (value.schema_version === 1 || value.schema_version === 2)
+  return value.contract === 'paper-fetch/receipt' && value.schema_version === 2
 }
 
 export function parseTerminalRecord(
@@ -95,11 +95,11 @@ export function parseTerminalRecord(
 ): ParsedTerminalRecord | null {
   if (!isRecord(value)) return null
   const receipt = isReceipt(value)
+  if (!receipt && (value.schema_version !== 3 || value.contract !== undefined)) return null
   const acceptanceRecord = nested(value, 'acceptance')
   const identityRecord = receipt ? nested(value, 'identity') : nested(acceptanceRecord, 'identity')
   const contentRecord = nested(acceptanceRecord, 'content')
   const errorRecord = nested(value, 'error')
-  const outputRecord = nested(value, 'output')
   const artifacts: FileArtifact[] = Array.isArray(value.output_artifacts) ? value.output_artifacts.flatMap((item) => (
     isRecord(item) && typeof item.path === 'string' && typeof item.kind === 'string'
       ? [{ kind: item.kind, path: item.path, sha256: text(item.sha256) }] : []
@@ -107,12 +107,6 @@ export function parseTerminalRecord(
   const markdownArtifacts = artifacts.filter((item) => /markdown/i.test(item.kind))
   const rank = ['primary_markdown', 'saved_markdown', 'reading_markdown']
   markdownArtifacts.sort((left, right) => (rank.indexOf(left.kind) + 4) % 4 - (rank.indexOf(right.kind) + 4) % 4)
-  const legacyOutput = text(value.output_path ?? value.saved_markdown_path ?? outputRecord.path)
-  if (legacyOutput && !markdownArtifacts.some((item) => item.path === legacyOutput)) {
-    markdownArtifacts.push({ path: legacyOutput, kind: 'legacy_markdown', sha256: text(
-      value.output_sha256 ?? value.sha256 ?? outputRecord.sha256
-    ) })
-  }
   if (receipt) {
     if (Array.isArray(value.output_paths)) {
       for (const path of value.output_paths.map(text)) {
@@ -140,13 +134,13 @@ export function parseTerminalRecord(
   if (errorCode === 'request_cancelled' || value.record_status === 'aborted' || status === 'aborted') {
     const reason = text(errorRecord.reason)
     const notScheduled = reason !== null && /\b(?:not scheduled|never scheduled)\b/i.test(reason)
-    const legacyNotScheduled = batch && (value.schema_version === 2 || value.schema_version === 3) &&
+    const unscheduledBatchItem = batch && value.schema_version === 3 &&
       supportedPaperFetchVersion(`paper-fetch ${String(value.tool_version)}`) &&
       errorStatus === 'aborted' && explicitErrorCode && !['unknown', 'aborted'].includes(explicitErrorCode) &&
       reason && typeof value.started_at === 'string' && value.started_at === value.completed_at
     status = notScheduled ? 'not_scheduled' :
       errorCode === 'request_cancelled' ? 'cancelled' :
-      legacyNotScheduled ? 'not_scheduled' : 'failed'
+      unscheduledBatchItem ? 'not_scheduled' : 'failed'
   }
   const provenance = nested(acceptanceRecord, 'provenance')
   const object = (entry: unknown): UnknownRecord | null => isRecord(entry) ? entry : null
@@ -170,7 +164,7 @@ export function parseTerminalRecord(
     retryAfterSeconds: typeof errorRecord.retry_after_seconds === 'number' &&
       Number.isFinite(errorRecord.retry_after_seconds) && errorRecord.retry_after_seconds >= 0
       ? errorRecord.retry_after_seconds : null,
-    semanticLosses: object(contentRecord.semantic_losses) ?? object(value.semantic_losses),
+    semanticLosses: object(contentRecord.semantic_losses),
     assetSummary: object(value.asset_summary) ?? object(acceptanceRecord.asset) ??
       (receipt ? object(acceptanceRecord.asset_summary) : null),
     trace: Array.isArray(value.trace) ? value.trace.filter(isRecord).map((event) => ({

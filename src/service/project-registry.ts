@@ -3,7 +3,6 @@ import { dirname, join } from 'node:path'
 import { mkdir, readFile } from 'node:fs/promises'
 import type {
   CreateFetchRunRequest,
-  MetadataUpdateRequest,
   NoteReadRequest,
   NoteWriteRequest,
   PaperSearchRequest,
@@ -133,10 +132,6 @@ export class ProjectRegistry {
 
   getPaper(projectId: string, paperId: string) {
     return this.require(projectId).getPaper(paperId)
-  }
-
-  updateMetadata(request: MetadataUpdateRequest) {
-    return this.require(request.projectId).updateMetadata(request)
   }
 
   readNote(request: NoteReadRequest) {

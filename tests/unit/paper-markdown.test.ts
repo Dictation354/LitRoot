@@ -6,7 +6,7 @@ import { paperMarkdown } from '../helpers.js'
 
 describe('trusted paper-fetch Markdown', () => {
   it.each(['complete', 'limited'])('reads the bold abstract in the %s paper-fetch fixture', (fixture) => {
-    const raw = readFileSync(new URL(`../fixtures/paper-fetch-7.0.1/${fixture}.md`, import.meta.url), 'utf8')
+    const raw = readFileSync(new URL(`../fixtures/paper-fetch-8.4.0/${fixture}.md`, import.meta.url), 'utf8')
     expect(parsePaperMarkdown(raw)).toMatchObject({
       kind: 'paper', paper: { metadata: { abstract: 'Accepted abstract.' } }
     })
@@ -21,8 +21,8 @@ describe('trusted paper-fetch Markdown', () => {
     expect(parsePaperMarkdown(raw)).toMatchObject({ kind: 'paper', paper: { metadata: { abstract } } })
   })
 
-  it('reads the publication year from the unchanged paper-fetch 7.6.2 golden', () => {
-    const raw = readFileSync(new URL('../fixtures/paper-fetch-7.6.2/extracted.md', import.meta.url), 'utf8')
+  it('reads the publication year from the unchanged paper-fetch 8.4.0 golden', () => {
+    const raw = readFileSync(new URL('../fixtures/paper-fetch-8.4.0/extracted.md', import.meta.url), 'utf8')
     const result = parsePaperMarkdown(raw)
     expect(result.kind).toBe('paper')
     if (result.kind !== 'paper') throw new Error('Expected trusted golden Markdown.')

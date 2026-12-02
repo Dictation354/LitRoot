@@ -152,7 +152,6 @@ function WorkspaceApp() {
     const prevent = (event: BeforeUnloadEvent): void => {
       if (!editors.pending().length) return
       event.preventDefault()
-      event.returnValue = ''
     }
     window.addEventListener('beforeunload', prevent)
     return () => window.removeEventListener('beforeunload', prevent)

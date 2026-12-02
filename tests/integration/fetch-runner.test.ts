@@ -72,16 +72,14 @@ afterEach(async () => {
 
 describe('paper-fetch task orchestration', () => {
   it.each([
-    [1, 'manifest'], [1, 'paths'], [1, 'body'], [1, 'bad-hash'],
-    [2, 'manifest'], [2, 'paths'], [2, 'body'], [2, 'bad-hash'],
-    [2, 'wrong-index'], [2, 'missing-index'], [2, 'outside-staging'], [2, 'explicit'], [2, 'terminal']
-  ])('recovers a single result from a CLI receipt v%i (%s)', async (schemaVersion, mode) => {
+    'manifest', 'paths', 'body', 'bad-hash', 'wrong-index', 'missing-index',
+    'outside-staging', 'wrong-query', 'old-format', 'explicit', 'terminal'
+  ])('checks single-result recovery from a compact receipt (%s)', async (mode) => {
     const { project, executable } = await fixture(true)
     const script = await readFile(executable, 'utf8')
     await writeFile(executable, script.replace(
       '  if (manifest) await writeFile(manifest, JSON.stringify(result))',
       `  const mode = ${JSON.stringify(mode)}
-  const schemaVersion = ${schemaVersion}
   const readingDir = join(outputDir, '.paper-fetch-results', runId, '1')
   await mkdir(readingDir, { recursive: true })
   const body = join(readingDir, 'body.md')
@@ -90,7 +88,8 @@ describe('paper-fetch task orchestration', () => {
   if (mode !== 'paths' && mode !== 'body') {
     const badHash = ['bad-hash', 'explicit', 'terminal', 'wrong-index', 'missing-index', 'outside-staging'].includes(mode)
     const detailed = {
-      ...result, schema_version: schemaVersion + 1,
+      ...result, schema_version: mode === 'old-format' ? 2 : 3,
+      request: { query: mode === 'wrong-query' ? 'other' : result.request.query },
       index: mode === 'wrong-index' ? 2 : mode === 'missing-index' ? undefined : result.index,
       output_artifacts: [{ ...artifact, sha256: badHash ? '0'.repeat(64) : artifact.sha256 }]
     }
@@ -99,7 +98,8 @@ describe('paper-fetch task orchestration', () => {
   if (mode === 'explicit') await writeFile(manifest, JSON.stringify({ ...result, schema_version: 3, source: 'explicit_manifest' }))
   if (mode === 'terminal') await writeFile(manifest, JSON.stringify({ ...result, output_artifacts: [{ ...artifact, sha256: '0'.repeat(64) }] }))
   const receipt = {
-    schema_version: schemaVersion, contract: 'paper-fetch/receipt', index: 1, status: 'completed',
+    schema_version: mode === 'old-format' ? 1 : 2, contract: 'paper-fetch/receipt', index: 1, status: 'completed',
+    query: mode === 'wrong-query' ? 'other' : result.request.query,
     identity: { doi: result.doi, title: 'Receipt paper' }, error: null,
     acceptance: { overall: 'complete', identity: 'resolved', content: 'fulltext' }, content_kind: 'fulltext',
     manifest_path: detailedManifest, body_path: body,
@@ -113,7 +113,10 @@ describe('paper-fetch task orchestration', () => {
       expect(done.executionIndexes).toEqual([2])
       expect(done.items[0]?.state).toBe('action_required')
       const item = done.items[1]!
-      if (mode === 'bad-hash') {
+      if (['wrong-query', 'outside-staging', 'old-format'].includes(mode)) {
+        expect(item.state).toBe('failed')
+        expect(project.summary().paperCount).toBe(1)
+      } else if (mode === 'bad-hash') {
         expect(item).toMatchObject({ state: 'failed', errorCode: 'output_hash_mismatch' })
         expect(project.summary().paperCount).toBe(1)
       } else {
@@ -133,7 +136,7 @@ describe('paper-fetch task orchestration', () => {
     const timestamp = '2026-11-20T01:00:00Z'
     const unscheduledReason = 'Item was not scheduled because its provider/resource lane was rate limited.'
     const records = [1, 2, 3].map((index) => ({
-      schema_version: 3, tool_version: '8.0.0', index, attempt: 1,
+      schema_version: 3, tool_version: '8.4.0', index, attempt: 1,
       record_status: index === 1 ? 'failed' : 'aborted',
       started_at: timestamp,
       completed_at: index === 1 ? '2026-11-20T01:00:01Z' : timestamp,
@@ -144,7 +147,7 @@ describe('paper-fetch task orchestration', () => {
     }))
     try {
       const script = await readFile(executable, 'utf8')
-      await writeFile(executable, script.replace('paper-fetch 7.0.1', 'paper-fetch 8.0.0').replace(
+      await writeFile(executable, script.replace(
         "event('run_started', 0, { total: queries.length })",
         `event('run_started', 0, { total: queries.length })
 const rateLimits = ${JSON.stringify(records)}.map((record) => ({ ...record, run_id: runId, request: { query: queries[record.index - 1] } }))
@@ -227,15 +230,10 @@ process.exit(1)`
     const { sandbox, project } = await fixture()
     const argsLog = join(sandbox, 'paper-fetch-args.json')
     process.env.PAPER_FETCH_ARGS_LOG = argsLog
+    const inputs = ['10.5555/complete', 'limited paper', 'ambiguous paper', 'auth paper', 'failed paper']
     const created = await project.fetch.create({
       projectId: project.layout.id,
-      inputs: [
-        '10.5555/complete',
-        'limited paper',
-        'ambiguous paper',
-        'auth paper',
-        'failed paper'
-      ],
+      inputs,
       concurrency: 4
     })
     const run = await terminal(project, created.id)
@@ -247,7 +245,7 @@ process.exit(1)`
     expect(run.items[3]?.authCommand).toBe('paper-fetch auth wiley')
     expect(project.search({ projectId: project.layout.id, query: 'Fetched' }).total).toBe(2)
     const args = JSON.parse(await readFile(argsLog, 'utf8')) as string[]
-    expect(args).toContain('--query-file')
+    expect(await readFile(args[args.indexOf('--query-file') + 1]!, 'utf8')).toBe(`${inputs.join('\n')}\n`)
     expect(args).toContain('--batch-results')
     expect(args).not.toContain('--run-manifest')
     expect(args).not.toContain('--resume')
@@ -257,6 +255,22 @@ process.exit(1)`
     ]))
     delete process.env.PAPER_FETCH_ARGS_LOG
     await project.close()
+  })
+
+  it.each([
+    { reason: 'a leading dash', query: '-reference' },
+    { reason: '4001 UTF-8 bytes', query: 'é'.repeat(2_000) + 'x' }
+  ])('writes the single query file for $reason', async ({ query }) => {
+    const { sandbox, project } = await fixture()
+    const argsLog = join(sandbox, 'args.json')
+    process.env.PAPER_FETCH_ARGS_LOG = argsLog
+    try {
+      const created = await project.fetch.create({ projectId: project.layout.id, inputs: [query] })
+      const run = await terminal(project, created.id)
+      expect(run.items[0]?.state).toBe('complete')
+      const args = JSON.parse(await readFile(argsLog, 'utf8')) as string[]
+      expect(await readFile(args[args.indexOf('--query-file') + 1]!, 'utf8')).toBe(`${query}\n`)
+    } finally { await project.close() }
   })
 
   it('reports CLI startup errors and restores a batch of more than 50 items without a paper-fetch manifest', async () => {
@@ -313,13 +327,14 @@ process.exit(1)`
       expect(await readFile(join(project.layout.root, relativePath), 'utf8')).toContain(`Fetched ${doi}`)
     }
     const args = JSON.parse(await readFile(argsLog, 'utf8')) as string[]
-    expect(args).toContain('--overwrite')
+    expect(args.filter((arg) => arg === '--overwrite')).toHaveLength(1)
     expect(args).not.toContain('--resume')
     expect(args).not.toContain('--run-manifest')
     if (count > 1) {
       expect(await readFile(args[args.indexOf('--query-file') + 1]!, 'utf8')).toBe(`${dois.slice(1).join('\n')}\n`)
     } else {
       expect(args[args.indexOf('--query') + 1]).toBe(dois[1])
+      expect(await readdir(project.layout.runs)).not.toContain(`${created.id}-1.queries.txt`)
     }
     await project.close()
   })
@@ -375,7 +390,10 @@ process.exit(1)`
     expect(run.items[0]?.state).toBe('complete')
     expect(run.items[0]?.outputPath).toBe(join(project.layout.papers, expectedFilename))
     expect(await readdir(project.layout.papers)).toEqual([expectedFilename])
-    expect(JSON.parse(await readFile(argsLog, 'utf8')) as string[]).not.toContain('--output')
+    const args = JSON.parse(await readFile(argsLog, 'utf8')) as string[]
+    expect(args).not.toContain('--output')
+    expect(args[args.indexOf('--query') + 1]).toBe('10.5555/generated-name')
+    expect(await readdir(project.layout.runs)).not.toContain(`${created.id}.queries.txt`)
     delete process.env.PAPER_FETCH_ARGS_LOG
     await project.close()
   })
@@ -645,17 +663,55 @@ process.exit(1)`
 
 })
 
-it.each(['7.0.0', '7.0.1-rc.1', 'invalid'])('rejects version %s without creating or resetting tasks', async (version) => {
+it.each(['8.3.9', '8.4.0-rc.1', 'invalid'])('rejects version %s without creating or resetting tasks', async (version) => {
   const { project, executable } = await fixture()
   try {
-    const created = await project.fetch.create({ projectId: project.layout.id, inputs: ['failed paper'] })
+    const created = await project.fetch.create({ projectId: project.layout.id, inputs: ['archived paper', 'failed paper'] })
     const before = await terminal(project, created.id)
-    await writeFile(executable, (await readFile(executable, 'utf8')).replace('paper-fetch 7.0.1', `paper-fetch ${version}`))
+    await writeFile(executable, (await readFile(executable, 'utf8')).replace('paper-fetch 8.4.0', `paper-fetch ${version}`))
     await expect(project.fetch.create({ projectId: project.layout.id, inputs: ['new paper'] })).rejects.toMatchObject({ code: 'paper_fetch_upgrade_required' })
     await expect(project.fetch.resume(created.id)).rejects.toMatchObject({ code: 'paper_fetch_upgrade_required' })
     expect(project.fetch.list()).toEqual([before])
+    const [archived] = project.search({ projectId: project.layout.id }).items
+    expect(project.getPaper(archived!.id)?.markdown).toContain('Complete fake full text body.')
     expect(JSON.parse(await readFile(before.manifestPath, 'utf8'))).toEqual(before)
   } finally { await project.close() }
+})
+
+it('retries only the unarchived item when an interrupted run has legacy delivery files', async () => {
+  const { project, executable } = await fixture()
+  const inputs = ['archived paper', 'retry paper']
+  const created = await project.fetch.create({ projectId: project.layout.id, inputs })
+  const before = await terminal(project, created.id)
+  await project.close()
+  const unfinished = before.items[1]!
+  await writeFile(before.manifestPath, JSON.stringify({
+    ...before, state: 'running', items: [before.items[0], { ...unfinished, state: 'running', stage: 'fetching' }]
+  }))
+  const files = join(project.layout.temporary, created.id, '.paper-fetch-results', before.engineRunId!, '2')
+  await mkdir(files, { recursive: true })
+  const oldManifest = {
+    schema_version: 2, run_id: before.engineRunId, index: 2, request: { query: unfinished.query },
+    record_status: 'completed', output_path: before.items[0]!.outputPath
+  }
+  await writeFile(join(project.layout.runs, `${created.id}.results.jsonl`), JSON.stringify(oldManifest))
+  await writeFile(join(files, 'manifest.json'), JSON.stringify(oldManifest))
+  await writeFile(join(files, 'receipt.json'), JSON.stringify({
+    schema_version: 1, contract: 'paper-fetch/receipt', index: 2, query: unfinished.query, status: 'completed'
+  }))
+
+  const reopened = new LitRootProject(project.layout, new ServiceEventBus(), executable)
+  try {
+    await reopened.start()
+    const interrupted = reopened.fetch.get(created.id)
+    expect(interrupted.items[0]).toEqual(before.items[0])
+    expect(interrupted.items[1]).toMatchObject({ state: 'cancelled', outputPath: null })
+    await reopened.fetch.resume(created.id)
+    const done = await terminal(reopened, created.id)
+    expect(done.executionIndexes).toEqual([2])
+    expect(done.items[0]).toEqual(before.items[0])
+    expect(done.items[1]).toMatchObject({ query: unfinished.query, state: 'complete', attempt: 2 })
+  } finally { await reopened.close() }
 })
 
 it('keeps completion counters across recovery and leaves reconciled results unordered', async () => {
