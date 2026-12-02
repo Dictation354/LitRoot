@@ -2,6 +2,20 @@
 
 [English](CHANGELOG.md)
 
+## [1.4.0](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.0) — 2026-12-02
+
+### 改进
+
+- 工作区标签页整合到标题栏。按 Ctrl+K（macOS 上为 ⌘K）可搜索当前项目的论文全文、切换项目、跳转到期刊或执行常用命令。
+- Markdown 阅读器支持章节目录和正文字号调节，工作区支持浅色、深色和跟随系统的外观。期刊雷达支持预览文献并用空格切换已读状态。
+- 抓取与恢复任务要求 paper-fetch 8.4.0 或更高正式版。任务详情展示来源、降级原因和资产质量，既有文献与历史任务仍可查看。
+
+### 修复
+
+- 修复 Electron 沙箱中本地论文图片的地址编码，支持含非 ASCII 字符的路径。
+
+[完整变更](https://github.com/Dictation354/LitRoot/compare/v1.3.3...v1.4.0)
+
 ## [1.3.3](https://github.com/Dictation354/LitRoot/releases/tag/v1.3.3) — 2026-11-27
 
 ### 修复

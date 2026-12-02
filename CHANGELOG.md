@@ -2,6 +2,20 @@
 
 [中文](CHANGELOG_CN.md)
 
+## [1.4.0](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.0) — 2026-12-02
+
+### Improved
+
+- Workspace tabs now share the title bar. Press Ctrl+K (⌘K on macOS) to search the current project's full text, switch projects, jump to a journal, or run a command.
+- The Markdown reader offers a section outline and adjustable text size. The workspace supports light, dark, and system themes. Journal Radar lets you preview entries and toggle their read status with the space bar.
+- Starting or resuming a fetch requires a stable paper-fetch release of 8.4.0 or later. Task details show sources, reasons for degraded results, and asset quality. Existing papers and task history remain accessible.
+
+### Fixed
+
+- Fixed local paper image URL encoding in the Electron sandbox, including paths with non-ASCII characters.
+
+[Full changes](https://github.com/Dictation354/LitRoot/compare/v1.3.3...v1.4.0)
+
 ## [1.3.3](https://github.com/Dictation354/LitRoot/releases/tag/v1.3.3) — 2026-11-27
 
 ### Fixed

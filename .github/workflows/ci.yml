@@ -16,7 +16,7 @@ jobs:
   checks:
     strategy:
       matrix:
-        node: ['24.x', '26.x']
+        node: ['24.23.0', '26.14.0']
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
