@@ -95,7 +95,7 @@ export function ProjectDialog({ open, onClose, onAdded }: ProjectDialogProps) {
                 <div className={`diagnostic ${check.ok ? 'ok' : 'failed'}`} key={check.name}>
                   <div><strong>{check.name}</strong><span>{check.ok ? '可用' : '需修复'}</span></div>
                   <p>{check.name === 'node' ? '暂时无法连接项目。' : '可浏览，但暂时无法抓取文献。'}</p>
-                  <details><summary>修复方法</summary><p>{check.version ?? check.reason ?? check.required}</p>
+                  <details><summary>修复方法</summary><p>{check.reason ?? check.version ?? check.required}</p>
                   {!check.ok && check.repairCommand && (
                     <button type="button" className="command" onClick={() => void bridge().system.copyText(check.repairCommand).catch((error) => setMessage(errorMessage(error)))}>
                       {check.repairCommand}

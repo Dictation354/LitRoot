@@ -53,9 +53,9 @@ The runner validates protocol-1 stderr lines marked `paper_fetch_progress: true`
 
 New files are staged per execution. Exit and restart reconciliation can read each item’s manifest or receipt when the final JSONL is incomplete. Imports are safe only when the returned path is canonical and inside the stage, Markdown provenance is trusted, identities match, any reported hash matches, and referenced local assets remain contained. Refresh stages disk backups and publishes the Markdown after the assets and revision-bound metadata. Index verification completes the commit.
 
-### paper-fetch 8.4.0 compatibility
+### paper-fetch 8.4.2 compatibility
 
-Dependency diagnostics and both create/resume validate a numerically compared stable release of at least 8.4.0 and the JSONL progress/stdin control capabilities before creating files or resetting items. Project reading does not require a compatible engine. No HTTP/IPC method or database migration is introduced.
+Dependency diagnostics and both create/resume validate a numerically compared stable release of at least 8.4.2 and the JSONL progress/stdin control capabilities before creating files or resetting items. Project reading does not require a compatible engine. Each compatibility probe allows 15 seconds, with 40 seconds for the WSL service diagnostic. The UI and request and persistence schemas support 1–16 concurrent workers, with a default of 4.
 
 `PaperFetchCommand.envDefaults` fills only missing/empty inherited settings. The native Windows official `.cmd` conversion supplies `<installation>/offline.env`; service startup, engine checks and fetching use the same merge function, argument arrays and `shell: false`. Direct `.exe` and non-Windows entries do not infer this default.
 
@@ -65,4 +65,6 @@ Records that explicitly report the item was never scheduled remain unscheduled, 
 
 Authentication is an advisory `auth --help` lookup only when an item needs authentication. Only explicitly declared positional providers can produce `authCommand`; source names are never used as authentication parameters. Lookup failure leaves the task record usable. Resume clears diagnostics and auth guidance for retried items and preserves successful entries.
 
-CI replays sanitized 8.4.0 records from `tests/fixtures/paper-fetch-8.4.0`. To run the real CLI offline, set `LITROOT_PAPER_FETCH_840_SOURCE` and `LITROOT_PAPER_FETCH_841_SOURCE` to the tagged checkout roots and `LITROOT_PAPER_FETCH_PYTHON` to a Python executable with the upstream dependencies. Run `pnpm exec vitest run tests/integration/paper-fetch-offline.test.ts`.
+Receipt-only recovery reads the declared `image_index_path` only at `.paper-fetch-results/<engine-run-id>/<engine-index>/images.json` inside the current execution. A missing index permits Markdown recovery. Present indexes undergo format and identity checks before structured metadata is imported. A v3 manifest also supplies the SHA-256 for this index.
+
+CI replays sanitized 8.4.0 records from `tests/fixtures/paper-fetch-8.4.0`. To run the real CLI offline, set `LITROOT_PAPER_FETCH_842_SOURCE` to the v8.4.2 checkout root and `LITROOT_PAPER_FETCH_PYTHON` to a Python executable with the upstream dependencies. Run `pnpm exec vitest run tests/integration/paper-fetch-offline.test.ts tests/integration/paper-fetch-cancellation.test.ts`.

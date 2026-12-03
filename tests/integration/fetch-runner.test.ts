@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { diagnoseEnvironment } from '../../src/service/diagnostics.js'
 import { ServiceEventBus } from '../../src/service/events.js'
 import { initializeProject } from '../../src/service/project-layout.js'
 import { LitRootProject } from '../../src/service/project.js'
@@ -131,6 +132,46 @@ describe('paper-fetch task orchestration', () => {
     } finally { await project.close() }
   })
 
+  it.each([
+    ['missing', null], ['other-item', 'output_path_outside_staging'], ['outside', 'output_path_outside_staging'],
+    ['symlink', 'invalid_image_index'], ['doi', 'invalid_image_index'], ['format', 'invalid_image_index'],
+    ['manifest-hash', 'output_hash_mismatch']
+  ])('validates the declared image index (%s)', async (mode, errorCode) => {
+    const { project, executable } = await fixture()
+    try {
+      const script = await readFile(executable, 'utf8')
+      await writeFile(executable, script.replace('  if (manifest) await writeFile(manifest, JSON.stringify(result))', `
+  const mode = ${JSON.stringify(mode)}
+  const dir = join(outputDir, '.paper-fetch-results', runId, '1')
+  const path = mode === 'other-item' ? join(dir, '..', '2', 'images.json')
+    : mode === 'outside' ? join(outputDir, '..', 'images.json') : join(dir, 'images.json')
+  await mkdir(dir, { recursive: true })
+  if (mode === 'symlink') {
+    const { symlink } = await import('node:fs/promises')
+    const other = join(outputDir, 'other.json')
+    await writeFile(other, JSON.stringify({ schema_version: 1, doi: result.doi, metadata: {} }))
+    await symlink(other, path)
+  } else if (mode !== 'missing') {
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, JSON.stringify({ schema_version: mode === 'format' ? 2 : 1,
+      doi: mode === 'doi' ? '10.5555/wrong' : result.doi, metadata: {} }))
+  }
+  if (mode === 'manifest-hash') {
+    result.output_artifacts.push({ kind: 'image_index', path, sha256: 'f'.repeat(64) })
+    await writeFile(manifest, JSON.stringify(result))
+  } else {
+    await writeFile(join(dir, 'receipt.json'), JSON.stringify({
+      contract: 'paper-fetch/receipt', schema_version: 2, index: 1, status: 'completed', doi: result.doi,
+      query: result.request.query, output_paths: [artifact.path], image_index_path: path
+    }))
+  }`))
+      const created = await project.fetch.create({ projectId: project.layout.id, inputs: ['missing event index'] })
+      const item = (await terminal(project, created.id)).items[0]
+      expect(item).toMatchObject({ state: errorCode ? 'failed' : 'complete', errorCode })
+      expect(project.summary().paperCount).toBe(errorCode ? 0 : 1)
+    } finally { await project.close() }
+  })
+
   it('preserves schema-v3 rate limits for both terminal events and final JSONL', async () => {
     const { project, executable } = await fixture()
     const timestamp = '2026-11-20T01:00:00Z'
@@ -234,7 +275,7 @@ process.exit(1)`
     const created = await project.fetch.create({
       projectId: project.layout.id,
       inputs,
-      concurrency: 4
+      concurrency: 16
     })
     const run = await terminal(project, created.id)
     expect(run.items.map((item) => item.index)).toEqual([1, 2, 3, 4, 5])
@@ -246,6 +287,8 @@ process.exit(1)`
     expect(project.search({ projectId: project.layout.id, query: 'Fetched' }).total).toBe(2)
     const args = JSON.parse(await readFile(argsLog, 'utf8')) as string[]
     expect(await readFile(args[args.indexOf('--query-file') + 1]!, 'utf8')).toBe(`${inputs.join('\n')}\n`)
+    expect(args[args.indexOf('--batch-concurrency') + 1]).toBe('16')
+    expect(run.concurrency).toBe(16)
     expect(args).toContain('--batch-results')
     expect(args).not.toContain('--run-manifest')
     expect(args).not.toContain('--resume')
@@ -663,16 +706,67 @@ process.exit(1)`
 
 })
 
-it.each(['8.3.9', '8.4.0-rc.1', 'invalid'])('rejects version %s without creating or resetting tasks', async (version) => {
+it('rejects concurrency 17 before writing task files and defaults to four workers', async () => {
+  const { project } = await fixture()
+  const request = { projectId: project.layout.id, inputs: ['first', 'second'] }
+  try {
+    await expect(project.fetch.create({ ...request, concurrency: 17 })).rejects.toThrow()
+    expect(await readdir(project.layout.runs)).toEqual([])
+    const run = await project.fetch.create(request)
+    expect((await terminal(project, run.id)).concurrency).toBe(4)
+  } finally { await project.close() }
+})
+
+it('creates a task when the capability probe takes more than five seconds', async () => {
+  const { project, executable } = await fixture()
+  try {
+    const script = await readFile(executable, 'utf8')
+    await writeFile(executable, script.replace('const args = process.argv.slice(2)',
+      "const args = process.argv.slice(2); if (args.includes('--help')) await new Promise((resolve) => setTimeout(resolve, 5_200))"))
+    const run = await project.fetch.create({ projectId: project.layout.id, inputs: ['probe test'] })
+    expect((await terminal(project, run.id)).items[0]?.state).toBe('complete')
+  } finally { await project.close() }
+})
+
+it.each(['--version', 'fetch --help'])('reports a timed-out %s probe before changing task files', async (probe) => {
+  const { project, executable } = await fixture()
+  try {
+    const created = await project.fetch.create({ projectId: project.layout.id, inputs: ['failed paper'] })
+    const before = await terminal(project, created.id)
+    const files = await readdir(project.layout.runs)
+    const script = await readFile(executable, 'utf8')
+    await writeFile(executable, script.replace('const args = process.argv.slice(2)',
+      `const args = process.argv.slice(2); if (args.join(' ') === ${JSON.stringify(probe)}) await new Promise(() => setInterval(() => {}, 1000))`))
+    const failure = { code: 'paper_fetch_probe_timeout', message: expect.stringContaining(`paper-fetch ${probe}`) }
+    const [report] = await Promise.all([
+      diagnoseEnvironment('test', { executable, prefixArgs: [] }),
+      expect(project.fetch.create({ projectId: project.layout.id, inputs: ['new paper'] })).rejects.toMatchObject(failure),
+      expect(project.fetch.resume(created.id)).rejects.toMatchObject(failure)
+    ])
+    expect(report.checks.find((check) => check.name === 'paper-fetch')).toMatchObject({
+      ok: false, code: failure.code, reason: failure.message, repairCommand: ''
+    })
+    expect(await readdir(project.layout.runs)).toEqual(files)
+    expect(project.fetch.list()).toEqual([before])
+    expect(JSON.parse(await readFile(before.manifestPath, 'utf8'))).toEqual(before)
+  } finally { await project.close() }
+}, 25_000)
+
+it.each(['8.3.9', '8.4.0', '8.4.1', '8.4.2-rc.1', 'invalid'])('rejects version %s without creating or resetting tasks', async (version) => {
   const { project, executable } = await fixture()
   try {
     const created = await project.fetch.create({ projectId: project.layout.id, inputs: ['archived paper', 'failed paper'] })
     const before = await terminal(project, created.id)
-    await writeFile(executable, (await readFile(executable, 'utf8')).replace('paper-fetch 8.4.0', `paper-fetch ${version}`))
+    const files = await readdir(project.layout.runs)
+    const [archived] = project.search({ projectId: project.layout.id }).items
+    await writeFile(executable, (await readFile(executable, 'utf8')).replace('paper-fetch 8.4.2', `paper-fetch ${version}`))
     await expect(project.fetch.create({ projectId: project.layout.id, inputs: ['new paper'] })).rejects.toMatchObject({ code: 'paper_fetch_upgrade_required' })
     await expect(project.fetch.resume(created.id)).rejects.toMatchObject({ code: 'paper_fetch_upgrade_required' })
+    await expect(project.fetch.create({
+      projectId: project.layout.id, inputs: [archived!.doi], refreshPaperId: archived!.id
+    })).rejects.toMatchObject({ code: 'paper_fetch_upgrade_required' })
+    expect(await readdir(project.layout.runs)).toEqual(files)
     expect(project.fetch.list()).toEqual([before])
-    const [archived] = project.search({ projectId: project.layout.id }).items
     expect(project.getPaper(archived!.id)?.markdown).toContain('Complete fake full text body.')
     expect(JSON.parse(await readFile(before.manifestPath, 'utf8'))).toEqual(before)
   } finally { await project.close() }

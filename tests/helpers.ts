@@ -94,7 +94,7 @@ const record = async (query, index, outputDir) => {
   return { index, attempt: 1, record_status: 'completed', doi, output_artifacts: [{ kind: 'primary_markdown', path: output, sha256: hash(raw) }], acceptance: { overall: kind === 'fulltext' ? 'complete' : 'limited', content: { status: kind } } }
 }
 
-if (args[0] === '--version') { console.log('paper-fetch 8.4.0'); process.exit(0) }
+if (args[0] === '--version') { console.log('paper-fetch 8.4.2'); process.exit(0) }
 if (args[0] === 'auth' && args.includes('--help')) { console.log('positional arguments: {wiley,science}'); process.exit(0) }
 if (args[0] !== 'fetch') process.exit(2)
 if (args.includes('--help')) { console.log('--progress auto|text|jsonl|none --control-stdin'); process.exit(0) }

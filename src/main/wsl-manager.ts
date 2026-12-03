@@ -142,12 +142,12 @@ export class ServiceRuntimeManager {
     }
 
     const runtimeLabel = `WSL · ${target.distribution}`
-    const run = (args: string[]): Promise<CommandResult> =>
-      command('wsl.exe', wslLoginShellArgs(target.distribution, args))
+    const run = (args: string[], timeout?: number): Promise<CommandResult> =>
+      command('wsl.exe', wslLoginShellArgs(target.distribution, args), timeout)
     const node = await run(['node', '--version']).catch((error) => ({ code: -1, stdout: '', stderr: String(error) }))
     const nodeVersion = nodeVersionFromOutput(node.stdout)
     if (node.code === 0 && supportedNode(nodeVersion)) {
-      const result = await run(['/usr/bin/env', `LITROOT_RUNTIME_LABEL=${runtimeLabel}`, 'node', await this.servicePath(target), '--diagnose'])
+      const result = await run(['/usr/bin/env', `LITROOT_RUNTIME_LABEL=${runtimeLabel}`, 'node', await this.servicePath(target), '--diagnose'], 40_000)
       if (result.code !== 0) throw new Error(cleanWslOutput(result.stderr) || '无法诊断 WSL 依赖。')
       return dependencyReportSchema.parse(JSON.parse(lastOutputLine(result.stdout) ?? '{}'))
     }

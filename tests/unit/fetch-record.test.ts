@@ -125,11 +125,11 @@ it('uses error and acquisition provider fields without treating source as a prov
   expect(parseTerminalRecord({ schema_version: 3, completion_order: 8 })?.completionOrder).toBeNull()
 })
 
-it('classifies schema-v3 batch aborts by their structured evidence', () => {
+it.each(['8.4.0', '8.4.1', '8.4.2'])('classifies %s schema-v3 batch aborts by their structured evidence', (version) => {
   const timestamp = '2026-09-02T02:00:00Z'
   const error = { status: 'aborted', code: 'rate_limited', reason: 'Provider lane stopped', retry_after_seconds: 7 }
   const aborted = {
-    schema_version: 3, tool_version: '8.4.0', record_status: 'aborted',
+    schema_version: 3, tool_version: version, record_status: 'aborted',
     started_at: timestamp, completed_at: timestamp, acceptance: { overall: 'action_required' }, error
   }
 

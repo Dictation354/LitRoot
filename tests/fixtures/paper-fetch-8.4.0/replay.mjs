@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 const args = process.argv.slice(2)
 const value = (flag) => args[args.indexOf(flag) + 1]
 if (args[0] === '--version') {
-  console.log('paper-fetch 8.4.0')
+  console.log('paper-fetch 8.4.2')
 } else if (args.includes('--help')) {
   console.log(args[0] === 'auth'
     ? 'positional arguments: {wiley,science}'

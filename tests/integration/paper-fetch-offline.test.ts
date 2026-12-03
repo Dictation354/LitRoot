@@ -13,12 +13,14 @@ import { waitFor, writePaper, paperMarkdown } from '../helpers.js'
 const python = process.env.LITROOT_PAPER_FETCH_PYTHON
 const entry = fileURLToPath(new URL('../fixtures/paper-fetch-offline.py', import.meta.url))
 
-async function fixture(source: string) {
+const source = process.env.LITROOT_PAPER_FETCH_842_SOURCE
+
+async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'litroot-cli-'))
   const layout = await initializeProject(root)
   const command = {
     executable: python!, prefixArgs: [entry],
-    envDefaults: { LITROOT_PAPER_FETCH_SOURCE: source, LITROOT_CONTRACT_ROOT: root, LITROOT_CONTRACT_FAULT: 'delivery' }
+    envDefaults: { LITROOT_PAPER_FETCH_842_SOURCE: source!, LITROOT_CONTRACT_ROOT: root, LITROOT_CONTRACT_FAULT: 'delivery' }
   }
   const project = new LitRootProject(layout, new ServiceEventBus(), command)
   await project.start()
@@ -30,29 +32,26 @@ async function terminal(project: LitRootProject, runId: string) {
   return project.fetch.get(runId)
 }
 
-describe.each([
-  ['8.4.0', process.env.LITROOT_PAPER_FETCH_840_SOURCE],
-  ['8.4.1', process.env.LITROOT_PAPER_FETCH_841_SOURCE]
-] as const)('paper-fetch %s offline CLI', (version, source) => {
-  it.skipIf(!source || !python)('runs the tagged CLI and archives a single paper', async () => {
-    const { root, layout, project } = await fixture(source!)
+describe.skipIf(!source || !python)('paper-fetch 8.4.2 offline CLI', () => {
+  it('runs the tagged CLI and archives a single paper', async () => {
+    const { root, layout, project } = await fixture()
     try {
       const run = await project.fetch.create({ projectId: layout.id, inputs: ['10.5555/complete'] })
       expect((await terminal(project, run.id)).items[0]?.state).toBe('complete')
       const manifest = JSON.parse(await readFile(join(layout.runs, `${run.id}.paper-fetch.json`), 'utf8'))
-      expect(manifest).toMatchObject({ schema_version: 3, tool_version: version })
+      expect(manifest).toMatchObject({ schema_version: 3, tool_version: '8.4.2' })
     } finally {
       await project.close()
       await rm(root, { recursive: true, force: true })
     }
   })
 
-  it.skipIf(!source || !python)('archives a mixed batch with comments, a snapshot, image collisions and no DOI field', async () => {
-    const { root, layout, project } = await fixture(source!)
+  it('archives a mixed batch with comments, a snapshot, image collisions and no DOI field', async () => {
+    const { root, layout, project } = await fixture()
     try {
       const queries = ['10.5555/ordinary-asset', '10.5555/snapshot-asset', '10.5555/no-doi-markdown']
       const run = await project.fetch.create({
-        projectId: layout.id, inputs: ['# first comment', queries[0]!, '', queries[1]!, '  # second comment', queries[2]!]
+        projectId: layout.id, concurrency: 16, inputs: ['# first comment', queries[0]!, '', queries[1]!, '  # second comment', queries[2]!]
       })
       const completed = await terminal(project, run.id)
       expect(completed.items.map((item) => [item.index, item.query, item.state])).toEqual(
@@ -86,47 +85,70 @@ describe.each([
     }
   }, 30_000)
 
-  it.skipIf(!source || !python).each(['manifest', 'receipt'])('recovers the durable %s and retries only the other item', async (evidence) => {
-    const { root, layout, project, command } = await fixture(source!)
-    let reopened: LitRootProject | undefined
+  it('recovers the same CLI output from a manifest and a receipt with intact metadata', async () => {
+    const { root, layout, project, command } = await fixture()
+    const inputs = ['10.5555/interruption-first', '10.5555/interruption-second']
+    let current = project
+    const archivedMetadata = () => {
+      const paper = current.search({ projectId: layout.id }).items.find((item) => item.doi === inputs[0])!
+      const detail = current.getPaper(paper.id)!
+      expect(detail).toMatchObject({
+        authors: ['Family, Given', 'Contributing Author'], keywords: ['metadata, intact', 'paper fetch']
+      })
+      return detail.fetchedMetadata
+    }
+    const reopen = async () => {
+      current = new LitRootProject(layout, new ServiceEventBus(), command)
+      await current.start()
+    }
     try {
-      const inputs = ['10.5555/interruption-first', '10.5555/interruption-second']
-      const run = await project.fetch.create({ projectId: layout.id, inputs, concurrency: 1 })
-      const interrupted = await terminal(project, run.id)
+      const run = await current.fetch.create({ projectId: layout.id, inputs, concurrency: 1 })
+      const interrupted = await terminal(current, run.id)
       expect(interrupted.state).toBe('interrupted')
       expect(interrupted.items.map((item) => item.state)).toEqual(['complete', 'cancelled'])
-      const outputs = await readdir(layout.runs)
-      expect(outputs.some((name) => name.endsWith('.results.jsonl'))).toBe(false)
-      await project.close()
-      if (evidence === 'receipt') {
-        const directory = join(layout.temporary, run.id, '.paper-fetch-results', interrupted.engineRunId!, '1')
-        const receipt = JSON.parse(await readFile(join(directory, 'receipt.json'), 'utf8'))
-        expect(receipt).toMatchObject({ schema_version: 2, index: 1, query: inputs[0] })
-        expect(receipt).not.toHaveProperty('run_id')
-        await rm(join(directory, 'manifest.json'))
-      }
-      // Model a service exit before the app manifest recorded the archival result.
+      expect((await readdir(layout.runs)).some((name) => name.endsWith('.results.jsonl'))).toBe(false)
+      const metadata = archivedMetadata()
+      expect(metadata).toMatchObject({
+        authors: ['Family, Given', 'Contributing Author'], keywords: ['metadata, intact', 'paper fetch']
+      })
+      await current.close()
+      await reopen()
+      expect(archivedMetadata()).toEqual(metadata)
+      await current.close()
+
+      // Restore the pre-import library while retaining the exact CLI staging files.
+      for (const path of [layout.papers, layout.metadata, layout.cache]) await rm(path, { recursive: true })
+      await initializeProject(root)
+      const directory = join(layout.temporary, run.id, '.paper-fetch-results', interrupted.engineRunId!, '1')
+      const receipt = JSON.parse(await readFile(join(directory, 'receipt.json'), 'utf8'))
+      expect(receipt).toMatchObject({ schema_version: 2, index: 1, query: inputs[0], image_index_path: join(directory, 'images.json') })
+      expect(receipt).not.toHaveProperty('run_id')
+      await rm(join(directory, 'manifest.json'))
       await writeFile(run.manifestPath, JSON.stringify({ ...interrupted, state: 'running', items: run.items }))
-      reopened = new LitRootProject(layout, new ServiceEventBus(), command)
-      await reopened.start()
-      const resumed = await reopened.fetch.resume(run.id)
+
+      await reopen()
+      expect(archivedMetadata()).toEqual(metadata)
+      const resumed = await current.fetch.resume(run.id)
       expect(resumed.items[0]).toMatchObject({
         state: 'complete', attempt: 1, outputPath: interrupted.items[0]!.outputPath,
         archivedSha256: interrupted.items[0]!.archivedSha256
       })
-      const completed = await terminal(reopened, run.id)
+      const completed = await terminal(current, run.id)
       expect(completed.items.map((item) => [item.query, item.state, item.attempt])).toEqual([
         [inputs[0], 'complete', 1], [inputs[1], 'complete', 2]
       ])
       expect(completed.executionIndexes).toEqual([2])
+      await current.close()
+      await reopen()
+      expect(archivedMetadata()).toEqual(metadata)
     } finally {
-      await (reopened ?? project).close()
+      await current.close()
       await rm(root, { recursive: true, force: true })
     }
-  }, 30_000)
+  }, 60_000)
 
-  it.skipIf(!source || !python)('uses a query file for a long single reference and maps cancellation past comments', async () => {
-    const { root, layout, project } = await fixture(source!)
+  it('uses a query file for a long single reference and maps cancellation past comments', async () => {
+    const { root, layout, project } = await fixture()
     try {
       const long = `10.5555/long-test ${'detailed reference '.repeat(250)}`.trim()
       const run = await project.fetch.create({ projectId: layout.id, inputs: ['# comment', long] })
@@ -143,8 +165,8 @@ describe.each([
     }
   }, 30_000)
 
-  it.skipIf(!source || !python)('rolls back the previous Markdown and image when a refreshed revision fails indexing', async () => {
-    const { root, layout, project } = await fixture(source!)
+  it('rolls back the previous Markdown and image when a refreshed revision fails indexing', async () => {
+    const { root, layout, project } = await fixture()
     try {
       const inputs = ['10.5555/rollback-asset']
       const original = await project.fetch.create({ projectId: layout.id, inputs })

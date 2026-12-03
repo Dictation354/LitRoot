@@ -1,11 +1,11 @@
 import { createReadStream } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { lstat, mkdir, mkdtemp, readFile, rm, unlink } from 'node:fs/promises'
-import { basename, dirname, extname, join, relative } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path'
 import type { FetchItem, FetchRun } from '../shared/contracts.js'
 import { validatedImageFileInside } from './assets.js'
 import { errorMessage, LitRootError } from './errors.js'
-import { actionRequired, projectRecord, type ParsedTerminalRecord } from './fetch-record.js'
+import { actionRequired, isReceipt, projectRecord, type ParsedTerminalRecord } from './fetch-record.js'
 import { fetchedMetadataPath, readFetchedMetadata } from './fetched-metadata.js'
 import { normalizeDoi, sha256 } from './identity.js'
 import { inlineSvgId, rewriteMarkdownImages } from './markdown-images.js'
@@ -83,7 +83,7 @@ export class FetchAcceptance {
       paper.metadata.doi = doi ?? ''
       paper.verifiedUrl = record.verifiedUrl ?? paper.verifiedUrl
       if (paper.verifiedUrl) paper.metadata.url = paper.verifiedUrl
-      await this.loadImageIndex(staging, record, paper)
+      await this.loadImageIndex(staging, run.engineRunId, record, paper)
       item.canonicalDoi = doi
       item.title = paper.metadata.title
       item.contentKind = paper.contentKind
@@ -192,17 +192,32 @@ export class FetchAcceptance {
     throw new LitRootError('missing_markdown_output', '暂存区中找不到 paper-fetch 声明的 Markdown 产物。')
   }
 
-  private async loadImageIndex(staging: string, record: ParsedTerminalRecord, paper: ParsedPaperMarkdown): Promise<void> {
+  private async loadImageIndex(
+    staging: string, engineRunId: string | null, record: ParsedTerminalRecord, paper: ParsedPaperMarkdown
+  ): Promise<void> {
     const index = record.imageIndex
-    if (!index?.sha256) return
+    const receipt = isReceipt(record.raw)
+    if (!index || (!receipt && !index.sha256)) return
+    if (receipt) {
+      const directory = join(staging, '.paper-fetch-results', engineRunId!, String(record.index))
+      if (!isAbsolute(index.path) || relative(join(directory, 'images.json'), index.path) !== '' ||
+        (await exists(directory) && relative(directory, await canonicalDirectory(directory)) !== '')) {
+        throw new LitRootError('output_path_outside_staging', '回执声明的 images.json 不在本次执行的当前条目目录内。')
+      }
+      if (!await exists(index.path)) return
+    }
     const path = await canonicalFileInside(staging, index.path)
-    if (!path) throw new Error('无法读取已声明的 images.json。')
+    if (!path || (receipt && relative(index.path, path) !== '')) {
+      throw new LitRootError('invalid_image_index', '无法读取当前条目声明的 images.json。')
+    }
     const data = await readFile(path)
-    if (sha256(data) !== index.sha256.toLowerCase()) throw new Error('images.json 的 SHA-256 与 manifest 不一致。')
+    if (index.sha256 && sha256(data) !== index.sha256.toLowerCase()) {
+      throw new LitRootError('output_hash_mismatch', 'images.json 的 SHA-256 与 manifest 不一致。')
+    }
     const value = JSON.parse(data.toString('utf8'))
     if (value?.schema_version !== 1 || !value.metadata || typeof value.metadata !== 'object' ||
       Array.isArray(value.metadata) || (value.doi && paper.metadata.doi && normalizeDoi(value.doi) !== paper.metadata.doi)) {
-      throw new Error('images.json 的元数据格式或 DOI 与正文不一致。')
+      throw new LitRootError('invalid_image_index', 'images.json 的元数据格式或 DOI 与正文不一致。')
     }
     applyStructuredMetadata(paper, value.metadata)
   }

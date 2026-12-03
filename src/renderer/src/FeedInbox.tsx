@@ -1,7 +1,7 @@
 import { useModalDialog } from './workspace-hooks'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { FEED_DAY_RANGES } from '../../shared/contracts'
+import { DEFAULT_FETCH_CONCURRENCY, FEED_DAY_RANGES } from '../../shared/contracts'
 import type {
   FeedItem,
   FeedItemsResult,
@@ -264,7 +264,7 @@ export function FeedInbox({
       const run = await bridge().fetch.create({
         projectId,
         inputs: chosen.map((item) => item.doi || item.url || item.title),
-        concurrency: 4
+        concurrency: DEFAULT_FETCH_CONCURRENCY
       })
       if (request !== fetchRequest.current) return
       onFetchCreated(projectId, run.id)

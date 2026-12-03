@@ -329,12 +329,16 @@ export const fetchRunStateSchema = z.enum([
   'interrupted'
 ])
 
+export const MAX_FETCH_CONCURRENCY = 16
+export const DEFAULT_FETCH_CONCURRENCY = 4
+const fetchConcurrencySchema = z.number().int().min(1).max(MAX_FETCH_CONCURRENCY)
+
 export const fetchRunSchema = z.object({
   schemaVersion: z.literal(1),
   id: z.string(),
   projectId: z.string(),
   state: fetchRunStateSchema,
-  concurrency: z.number().int().min(1).max(8),
+  concurrency: fetchConcurrencySchema,
   refreshPaperId: z.string().nullable(),
   refreshPaperIds: z.array(z.string()).min(1).nullable().default(null),
   createdAt: z.string(),
@@ -352,7 +356,7 @@ export type FetchRun = z.infer<typeof fetchRunSchema>
 export const createFetchRunRequestSchema = z.object({
   projectId: z.string(),
   inputs: z.array(z.string().refine((line) => !queryLineBreak.test(line) && !line.includes('\0'))).min(1),
-  concurrency: z.number().int().min(1).max(8).default(4),
+  concurrency: fetchConcurrencySchema.default(DEFAULT_FETCH_CONCURRENCY),
   refreshPaperId: z.string().optional(),
   refreshPaperIds: z.array(z.string()).min(1).optional()
 }).superRefine((request, context) => {
@@ -396,6 +400,7 @@ export const dependencyCheckSchema = z.object({
   version: z.string().nullable(),
   required: z.string(),
   repairCommand: z.string(),
+  code: z.string().optional(),
   reason: z.string().nullable()
 })
 

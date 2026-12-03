@@ -6,7 +6,6 @@ import type {
   FetchDiagnostics,
   IdentityCandidate
 } from '../shared/contracts.js'
-import { supportedPaperFetchVersion } from './diagnostics.js'
 import { canonicalHttpUrl, doiFromInput, normalizeDoi } from './identity.js'
 
 type UnknownRecord = Record<string, unknown>
@@ -107,7 +106,10 @@ export function parseTerminalRecord(
   const markdownArtifacts = artifacts.filter((item) => /markdown/i.test(item.kind))
   const rank = ['primary_markdown', 'saved_markdown', 'reading_markdown']
   markdownArtifacts.sort((left, right) => (rank.indexOf(left.kind) + 4) % 4 - (rank.indexOf(right.kind) + 4) % 4)
+  let imageIndex = artifacts.find((item) => item.kind === 'image_index') ?? null
   if (receipt) {
+    const indexPath = text(value.image_index_path)
+    imageIndex = indexPath ? { kind: 'image_index', path: indexPath, sha256: null } : null
     if (Array.isArray(value.output_paths)) {
       for (const path of value.output_paths.map(text)) {
         if (path && /\.(?:md|markdown)$/i.test(path)) markdownArtifacts.push({ path, kind: 'primary_markdown', sha256: null })
@@ -135,7 +137,6 @@ export function parseTerminalRecord(
     const reason = text(errorRecord.reason)
     const notScheduled = reason !== null && /\b(?:not scheduled|never scheduled)\b/i.test(reason)
     const unscheduledBatchItem = batch && value.schema_version === 3 &&
-      supportedPaperFetchVersion(`paper-fetch ${String(value.tool_version)}`) &&
       errorStatus === 'aborted' && explicitErrorCode && !['unknown', 'aborted'].includes(explicitErrorCode) &&
       reason && typeof value.started_at === 'string' && value.started_at === value.completed_at
     status = notScheduled ? 'not_scheduled' :
@@ -209,7 +210,7 @@ export function parseTerminalRecord(
     outputPath: markdown?.path ?? null,
     outputSha256: markdown?.sha256 ?? null,
     markdownArtifacts,
-    imageIndex: artifacts.find((item) => item.kind === 'image_index') ?? null,
+    imageIndex,
     completionOrder: null,
     raw: value
   }

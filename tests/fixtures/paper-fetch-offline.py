@@ -1,6 +1,6 @@
 """Real CLI/session/manifest execution with synthetic acquisition and no network.
 
-LITROOT_PAPER_FETCH_SOURCE selects the checkout under test. File gates let the
+LITROOT_PAPER_FETCH_842_SOURCE selects the checkout under test. File gates let the
 parent test order cancellation against acquisition and terminal publication.
 """
 
@@ -16,10 +16,12 @@ import time
 import zlib
 from unittest.mock import patch
 
-source = Path(os.environ["LITROOT_PAPER_FETCH_SOURCE"]).resolve()
+source = Path(os.environ["LITROOT_PAPER_FETCH_842_SOURCE"]).resolve()
 sys.path[:0] = [str(source / "src"), str(source)]
 
 from paper_fetch import cli
+from paper_fetch.cli import fetch_runner
+from paper_fetch.cli.progress import FetchProgress
 from paper_fetch.failure import FailureDiagnostics
 from paper_fetch.models import Asset
 from paper_fetch.providers.base import ProviderFailure
@@ -123,14 +125,15 @@ def fetch(query, *, context, **_kwargs):
     env.quality.asset_summary = build_asset_quality_summary(assets, asset_profile="body", archive_enabled=True)
     env.quality.asset_summary.expected = len(assets)
     env.article.quality.asset_summary = env.quality.asset_summary
+    if os.environ.get("LITROOT_CONTRACT_FAULT") == "delivery":
+        env.article.metadata.authors = ["Family, Given", "Contributing Author"]
+        env.article.metadata.keywords = ["metadata, intact", "paper fetch"]
     env.markdown = env.article.to_ai_markdown()
     if os.environ.get("LITROOT_CONTRACT_FAULT") == "delivery":
         if "no-doi-markdown" in doi:
             env.markdown = "\n".join(line for line in env.markdown.split("\n") if not line.startswith("doi:"))
         if (root / "alternate-content").exists():
             env.markdown += "\n\n## Revision rejection\n"
-        env.article.metadata.authors = ["Family, Given", "Contributing Author"]
-        env.article.metadata.keywords = ["metadata, intact", "paper fetch"]
     if assets:
         env.markdown += "\n![Fixture figure](https://example.test/figure.png)\n"
     context.report_progress("stage", stage="assets")
@@ -141,8 +144,8 @@ def fetch(query, *, context, **_kwargs):
     return env
 
 
-original_complete = cli.FetchProgress.complete
-original_control = cli.FetchProgress.control
+original_complete = FetchProgress.complete
+original_control = FetchProgress.control
 
 
 def complete(progress, index, build):
@@ -161,11 +164,11 @@ def control(progress, value):
 
 
 with (
-    patch.object(cli, "build_runtime_env", return_value={}),
-    patch.object(cli, "resolve_paper", side_effect=resolve),
-    patch.object(cli, "fetch_paper", side_effect=fetch),
-    patch.object(cli.FetchProgress, "complete", complete),
-    patch.object(cli.FetchProgress, "control", control),
+    patch.object(fetch_runner, "build_runtime_env", return_value={}),
+    patch.object(fetch_runner, "resolve_paper", side_effect=resolve),
+    patch.object(fetch_runner, "fetch_paper", side_effect=fetch),
+    patch.object(FetchProgress, "complete", complete),
+    patch.object(FetchProgress, "control", control),
     patch.object(sys, "stderr", CaptureStderr()),
     patch.object(socket.socket, "connect", side_effect=AssertionError("Offline contract attempted network access")),
     patch.object(socket.socket, "connect_ex", side_effect=AssertionError("Offline contract attempted network access")),

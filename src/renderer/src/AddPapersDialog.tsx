@@ -1,6 +1,7 @@
 import { useModalDialog } from './workspace-hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FetchRun, ProjectSummary, ServiceEvent } from '../../shared/contracts'
+import { DEFAULT_FETCH_CONCURRENCY, MAX_FETCH_CONCURRENCY } from '../../shared/contracts'
 import { parseBatchInput } from '../../shared/batch-input'
 import { bridge, errorMessage } from './bridge'
 import { FormattedTitle } from './FormattedTitle'
@@ -89,7 +90,7 @@ export function AddPapersDialog({
 }: AddPapersDialogProps) {
   const dialogRef = useModalDialog(open, onClose)
   const [input, setInput] = useState('')
-  const [concurrency, setConcurrency] = useState(4)
+  const [concurrency, setConcurrency] = useState(DEFAULT_FETCH_CONCURRENCY)
   const [runs, setRuns] = useState<FetchRun[]>([])
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [message, setMessage] = useState('')
@@ -235,7 +236,7 @@ export function AddPapersDialog({
             <div className="field inline-field">
               <span className="field-label">并发数</span>
               <select value={concurrency} onChange={(event) => setConcurrency(Number(event.target.value))}>
-                {[1, 2, 3, 4, 5, 6, 7, 8].map((value) => <option key={value}>{value}</option>)}
+                {Array.from({ length: MAX_FETCH_CONCURRENCY }, (_, i) => i + 1).map((value) => <option key={value}>{value}</option>)}
               </select>
             </div>
 

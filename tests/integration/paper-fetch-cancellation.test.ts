@@ -10,7 +10,7 @@ import { initializeProject } from '../../src/service/project-layout.js'
 import { waitFor } from '../helpers.js'
 
 const python = process.env.LITROOT_PAPER_FETCH_PYTHON
-const source = process.env.LITROOT_PAPER_FETCH_840_SOURCE
+const source = process.env.LITROOT_PAPER_FETCH_842_SOURCE
 const adapter = fileURLToPath(new URL('../fixtures/paper-fetch-offline.py', import.meta.url))
 const fixtures: Array<{ project: LitRootProject; root: string }> = []
 
@@ -41,11 +41,11 @@ async function jsonLines<T>(path: string): Promise<T[]> {
 }
 
 async function fixture(commitGate = false) {
-  const root = await mkdtemp(join(tmpdir(), 'litroot-pf840-'))
+  const root = await mkdtemp(join(tmpdir(), 'litroot-pf842-'))
   const project = new LitRootProject(await initializeProject(root), new ServiceEventBus(), {
     executable: python!, prefixArgs: [adapter],
     envDefaults: {
-      LITROOT_PAPER_FETCH_SOURCE: source!, LITROOT_CONTRACT_ROOT: root,
+      LITROOT_PAPER_FETCH_842_SOURCE: source!, LITROOT_CONTRACT_ROOT: root,
       LITROOT_CONTRACT_COMMIT_GATE: commitGate ? '1' : '0'
     }
   })
@@ -77,7 +77,7 @@ async function verifyRecords(project: LitRootProject, root: string, id: string) 
     expect(events.slice(events.indexOf(event) + 1).filter((later) => later.index === event.index && later.type !== 'cancel_response')).toEqual([])
   }
   for (const record of records) {
-    expect(record.tool_version).toBe('8.4.0')
+    expect(record.tool_version).toBe('8.4.2')
     for (const artifact of record.output_artifacts) {
       expect(artifact.path.startsWith(join(project.layout.temporary, id))).toBe(true)
       expect(createHash('sha256').update(await readFile(artifact.path)).digest('hex')).toBe(artifact.sha256)
@@ -97,7 +97,7 @@ afterEach(async () => {
   }
 })
 
-describe.skipIf(!(python && source))('8.4.0 real offline CLI and LitRoot archival', () => {
+describe.skipIf(!(python && source))('8.4.2 real offline CLI and LitRoot archival', () => {
   it('fans out DOI spellings and a resolved title while archiving only one paper', async () => {
     const { project, root } = await fixture()
     const inputs = ['10.5555/shared', 'https://doi.org/10.5555/SHARED', 'Synthetic shared title']
