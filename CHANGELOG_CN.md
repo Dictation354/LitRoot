@@ -2,6 +2,20 @@
 
 [English](CHANGELOG.md)
 
+## [1.4.1](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.1) — 2026-12-03
+
+### 改进
+
+- 创建、刷新和恢复抓取任务需要 paper-fetch 8.4.2 或更高正式版。批量抓取支持 1–16 个并发任务，默认 4 个。
+- 延长 paper-fetch 兼容性检查和 WSL 服务诊断的等待时间。兼容性检查超时时会显示具体命令。
+
+### 修复
+
+- 从抓取回执恢复文献时，校验当前条目的 `images.json`，保留作者名和关键词内部的逗号。索引缺失时仍可从 Markdown 恢复正文。
+- 将 `@vitejs/plugin-react` 更新至 6.3.1，修复 Vite 8.4 启用扩展文件访问限制时 React 热更新失效的问题。
+
+[完整变更](https://github.com/Dictation354/LitRoot/compare/v1.4.0...v1.4.1)
+
 ## [1.4.0](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.0) — 2026-12-02
 
 ### 改进

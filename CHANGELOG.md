@@ -2,6 +2,20 @@
 
 [中文](CHANGELOG_CN.md)
 
+## [1.4.1](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.1) — 2026-12-03
+
+### Improved
+
+- Starting, refreshing, or resuming a fetch requires paper-fetch 8.4.2 or a later stable release. Batch fetches support 1–16 concurrent workers, with a default of 4.
+- Compatibility checks and WSL service diagnostics allow more time to complete. A compatibility timeout now identifies the command that timed out.
+
+### Fixed
+
+- Receipt recovery validates the item's `images.json` and preserves commas within author names and keywords. When the index is missing, LitRoot can still recover the paper from Markdown.
+- Updated `@vitejs/plugin-react` to 6.3.1 to restore React Fast Refresh when Vite 8.4 uses extended filesystem restrictions.
+
+[Full changes](https://github.com/Dictation354/LitRoot/compare/v1.4.0...v1.4.1)
+
 ## [1.4.0](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.0) — 2026-12-02
 
 ### Improved
