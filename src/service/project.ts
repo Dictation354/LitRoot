@@ -1,9 +1,10 @@
 import { constants } from 'node:fs'
-import { copyFile, lstat, mkdir } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, unlink } from 'node:fs/promises'
 import { dirname, relative, resolve } from 'node:path'
 import type {
   MetadataUpdateRequest,
   NoteKind,
+  PaperDeleteResult,
   PaperDetail,
   PaperExportExecuteRequest,
   PaperExportPlan,
@@ -154,6 +155,30 @@ export class LitRootProject {
     if (!openedAt) throw new LitRootError('paper_not_found', '论文不存在。', 404)
     this.events.emit({ type: 'papers.changed', projectId: this.layout.id, at: openedAt })
     return openedAt
+  }
+
+  deletePapers(paperIds: string[]): Promise<PaperDeleteResult> {
+    return this.fetch.withArchive(async () => {
+      const deleted: string[] = []
+      const failures: PaperDeleteResult['failures'] = []
+      for (const paperId of new Set(paperIds)) {
+        try {
+          const paper = this.database.reference(paperId)
+          if (!paper) throw new LitRootError('paper_not_found', '文献已不在项目中。', 404)
+          const file = await canonicalFileInside(this.layout.papers, paper.filePath)
+          if (file !== paper.filePath || !isPathInside(this.layout.papers, file)) {
+            throw new LitRootError('invalid_paper_path', '正文文件不存在或路径不安全。')
+          }
+          await unlink(file)
+          deleted.push(paperId)
+        } catch (error) {
+          failures.push({ paperId, message: error instanceof Error ? error.message : String(error) })
+        }
+      }
+      await this.scan()
+      const retained = deleted.filter((paperId) => this.database.reference(paperId)).length
+      return { deleted: deleted.length, retained, failures }
+    })
   }
 
   async planExport(request: PaperExportRequest): Promise<PaperExportPlan> {

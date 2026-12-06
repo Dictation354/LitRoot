@@ -24,6 +24,7 @@ const bridge: LitRootTransportBridge = {
     markOpened: (projectId, paperId) => ipcRenderer.invoke(IPC.papersMarkOpened, projectId, paperId),
     openWindow: (projectId, paperId) => ipcRenderer.invoke(IPC.papersOpenWindow, projectId, paperId),
     reveal: (projectId, paperId) => ipcRenderer.invoke(IPC.papersReveal, projectId, paperId),
+    delete: (request) => ipcRenderer.invoke(IPC.papersDelete, request),
     export: (projectId, paperIds, includeImages) =>
       ipcRenderer.invoke(IPC.papersExport, projectId, paperIds, includeImages),
     copyImage: (projectId, paperId, source, png) =>

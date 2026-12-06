@@ -164,6 +164,19 @@ export const paperSearchResultSchema = z.object({
 })
 export type PaperSearchResult = z.infer<typeof paperSearchResultSchema>
 
+export const paperDeleteRequestSchema = z.object({
+  projectId: z.string().regex(/^project_[a-f0-9]{24}$/),
+  paperIds: z.array(z.string().regex(/^paper_[a-f0-9]{24}$/)).min(1).max(200)
+})
+export type PaperDeleteRequest = z.infer<typeof paperDeleteRequestSchema>
+
+export const paperDeleteResultSchema = z.object({
+  deleted: z.number().int().nonnegative(),
+  retained: z.number().int().nonnegative(),
+  failures: z.array(z.object({ paperId: z.string(), message: z.string() }))
+})
+export type PaperDeleteResult = z.infer<typeof paperDeleteResultSchema>
+
 export const paperExportRequestSchema = z.object({
   projectId: z.string(),
   paperIds: z.array(z.string()).min(1).max(50),
@@ -567,6 +580,7 @@ export interface LitRootBridge {
     markOpened(projectId: string, paperId: string): Promise<string>
     openWindow(projectId: string, paperId: string): Promise<void>
     reveal(projectId: string, paperId: string): Promise<void>
+    delete(request: PaperDeleteRequest): Promise<PaperDeleteResult>
     export(projectId: string, paperIds: string[], includeImages: boolean): Promise<PaperExportResult | null>
     copyImage(projectId: string, paperId: string, source: string, png?: Uint8Array): Promise<void>
     openImage(projectId: string, paperId: string, source: string): Promise<void>
@@ -640,6 +654,7 @@ export const IPC = {
   papersMarkOpened: 'litroot:papers:mark-opened',
   papersOpenWindow: 'litroot:papers:open-window',
   papersReveal: 'litroot:papers:reveal',
+  papersDelete: 'litroot:papers:delete',
   papersExport: 'litroot:papers:export',
   papersCopyImage: 'litroot:papers:copy-image',
   papersOpenImage: 'litroot:papers:open-image',

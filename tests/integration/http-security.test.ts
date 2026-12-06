@@ -14,6 +14,51 @@ afterEach(async () => {
 })
 
 describe('localhost service security', () => {
+  it('deletes selected paper files through the project API and preserves notes and unselected papers', async () => {
+    const sandbox = await mkdtemp(join(tmpdir(), 'litroot-http-delete-papers-'))
+    sandboxes.push(sandbox)
+    const projectPath = join(sandbox, 'project')
+    await mkdir(projectPath)
+    for (const name of ['single', 'first', 'second', 'unselected']) {
+      await writePaper(projectPath, `${name}.md`, paperMarkdown({ title: name, doi: `10.4242/${name}` }))
+    }
+    const registry = new ProjectRegistry(join(sandbox, 'registry.json'))
+    const token = 'a'.repeat(64)
+    const server = new LitRootHttpServer(registry, token)
+    try {
+      const port = await server.start()
+      const base = `http://127.0.0.1:${port}`
+      const client = new LitRootServiceClient(base, token)
+      const { id: projectId } = await client.registerProject(projectPath)
+      const { items } = await client.search({ projectId })
+      const single = items.find((paper) => paper.title === 'single')!
+      const batchIds = items.filter((paper) => ['first', 'second'].includes(paper.title)).map((paper) => paper.id)
+      const noteRequest = { projectId, kind: 'paper' as const, paperId: single.id }
+      const note = await client.readNote(noteRequest)
+      await client.writeNote({ ...noteRequest, content: 'Keep this note.', expectedRevision: note.revision })
+
+      const unauthorized = await fetch(`${base}/api/v1/projects/${projectId}/papers/delete`, {
+        method: 'POST', body: JSON.stringify({ paperIds: [single.id] })
+      })
+      expect(unauthorized.status).toBe(401)
+      await expect(client.deletePapers({ projectId, paperIds: [single.id] }))
+        .resolves.toEqual({ deleted: 1, retained: 0, failures: [] })
+      await expect(client.readNote(noteRequest)).resolves.toMatchObject({ content: 'Keep this note.' })
+      await expect(client.deletePapers({ projectId, paperIds: [single.id, ...batchIds] })).resolves.toMatchObject({
+        deleted: 2, retained: 0, failures: [{ paperId: single.id }]
+      })
+
+      expect((await client.search({ projectId })).items.map((paper) => paper.title)).toEqual(['unselected'])
+      for (const name of ['single', 'first', 'second']) {
+        await expect(readFile(join(projectPath, 'papers', `${name}.md`))).rejects.toMatchObject({ code: 'ENOENT' })
+      }
+      await expect(readFile(join(projectPath, 'papers', 'unselected.md'), 'utf8')).resolves.toContain('unselected')
+    } finally {
+      await server.close()
+      await registry.close()
+    }
+  })
+
   it('allows a project entry to be removed after its directory was deleted and the service restarted', async () => {
     const sandbox = await mkdtemp(join(tmpdir(), 'litroot-http-remove-'))
     sandboxes.push(sandbox)

@@ -6,6 +6,8 @@ import type {
   NoteDocument,
   NoteReadRequest,
   NoteWriteRequest,
+  PaperDeleteRequest,
+  PaperDeleteResult,
   PaperDetail,
   PaperExportExecuteRequest,
   PaperExportPlan,
@@ -21,6 +23,7 @@ import {
   apiErrorSchema,
   fetchRunSchema,
   noteDocumentSchema,
+  paperDeleteResultSchema,
   paperDetailSchema,
   paperExportPlanSchema,
   paperExportResultSchema,
@@ -131,6 +134,12 @@ export class LitRootServiceClient {
       z.object({ openedAt: z.string() }),
       { method: 'POST' }
     ).then((result) => result.openedAt)
+  }
+
+  deletePapers(request: PaperDeleteRequest): Promise<PaperDeleteResult> {
+    return this.request(`/projects/${encodeURIComponent(request.projectId)}/papers/delete`, paperDeleteResultSchema, {
+      method: 'POST', body: JSON.stringify({ paperIds: request.paperIds })
+    })
   }
 
   planExport(request: PaperExportRequest): Promise<PaperExportPlan> {

@@ -226,13 +226,12 @@ describe('project lifecycle', () => {
       await waitFor(() => project.summary().issueCount === 0)
       await writeFile(duplicate, duplicateRaw)
       await waitFor(() => project.summary().issueCount === 1)
-      await unlink(original)
-      await waitFor(() => project.getPaper(paperId)?.relativePath === 'papers/a.md')
-      // The scanner updates the index before the asynchronous metadata write finishes.
-      await waitFor(async () => (await readFile(join(layout.metadata, `${paperId}.yaml`), 'utf8'))
-        .includes('source_path: papers/a.md'))
+      await expect(project.deletePapers([paperId])).resolves.toEqual({ deleted: 1, retained: 1, failures: [] })
+      await expect(readFile(original)).rejects.toMatchObject({ code: 'ENOENT' })
       expect(project.summary()).toMatchObject({ paperCount: 1, issueCount: 0 })
-      expect(project.getPaper(paperId)).toMatchObject({ title: 'Duplicate version', journal: 'My journal' })
+      expect(project.getPaper(paperId)).toMatchObject({
+        relativePath: 'papers/a.md', title: 'Duplicate version', journal: 'My journal'
+      })
       expect((await project.readNote('paper', paperId)).content).toContain('Keep this note.')
       expect(await readFile(join(layout.metadata, `${paperId}.yaml`), 'utf8')).toContain('source_path: papers/a.md')
       expect(await project.scan()).toMatchObject({ indexed: 0, unchanged: 1, issues: 0 })

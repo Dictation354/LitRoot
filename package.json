@@ -1,6 +1,6 @@
 {
   "name": "litroot",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "description": "A project-scoped local literature manager for paper-fetch Markdown.",
   "type": "module",

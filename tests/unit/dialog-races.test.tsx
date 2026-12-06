@@ -219,6 +219,7 @@ describe('dialog request races', () => {
         onReveal={vi.fn()}
         onBatchRefresh={onBatchRefresh}
         onExport={vi.fn()}
+        onDelete={vi.fn()}
       />
     ))
     const row = container.querySelector<HTMLElement>('[data-paper-id="paper_aaaaaaaaaaaaaaaaaaaaaaaa"]')

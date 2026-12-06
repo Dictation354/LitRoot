@@ -78,6 +78,7 @@ export class PaperFetchRunner {
   private readonly writes = new Map<string, Promise<void>>()
   private command: PaperFetchCommand
   private readonly acceptance: FetchAcceptance
+  private archiveQueue = Promise.resolve()
 
   constructor(
     private readonly layout: ProjectLayout,
@@ -267,7 +268,15 @@ export class PaperFetchRunner {
     for (const run of interrupted) run.state = 'interrupted'
     for (const [runId, child] of this.processes) this.terminateProcess(runId, child)
     await Promise.all([...this.tasks.values()].map((task) => task.catch(() => undefined)))
+    await this.archiveQueue
     await Promise.all(interrupted.map((run) => this.persist(run)))
+  }
+
+  // Serialize fetch commits and deletions so each operation sees the updated archive.
+  withArchive<T>(operation: () => Promise<T>): Promise<T> {
+    const next = this.archiveQueue.then(operation)
+    this.archiveQueue = next.then(() => undefined, () => undefined)
+    return next
   }
 
   private launch(run: FetchRun, resume: boolean): void {
@@ -487,7 +496,7 @@ export class PaperFetchRunner {
     item.stageStartedAt = now()
     // Acceptance mutates its item before I/O; publish it only once archival finishes.
     const accepted = copyRun(run)
-    await this.acceptance.accept(accepted, index, record, stagingRoot)
+    await this.withArchive(() => this.acceptance.accept(accepted, index, record, stagingRoot))
     const acceptedItem = accepted.items[index - 1]!
     if (acceptedItem.state === 'action_required' && record.provider && authenticationRequired(record)) {
       acceptedItem.authCommand = await paperFetchAuthCommand(this.command, record.provider)

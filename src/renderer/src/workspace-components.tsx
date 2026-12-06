@@ -699,6 +699,7 @@ export function LibraryWorkspace({
   onReveal,
   onBatchRefresh,
   onExport,
+  onDelete,
   onPageChange,
   onPageSizeChange
 }: {
@@ -727,6 +728,7 @@ export function LibraryWorkspace({
   onReveal(paper: PaperListItem): void
   onBatchRefresh(papers: PaperListItem[], skippedCount: number): void
   onExport(paperIds: string[], includeImages: boolean): void
+  onDelete(papers: PaperListItem[]): void
   onPageChange(offset: number): void
   onPageSizeChange(pageSize: number): void
 }) {
@@ -792,6 +794,7 @@ export function LibraryWorkspace({
         </div>
       </header>
       <LibraryTable
+        key={project.id}
         items={items}
         loading={loading}
         query={query}
@@ -809,6 +812,7 @@ export function LibraryWorkspace({
         onReveal={onReveal}
         onBatchRefresh={onBatchRefresh}
         onExport={onExport}
+        onDelete={onDelete}
         onAddPaper={onAddPaper}
         onClearFilters={onClearFilters}
       />

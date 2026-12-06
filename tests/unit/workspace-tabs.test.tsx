@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   LitRootBridge,
+  PaperDeleteRequest,
   PaperDetail,
   PaperSearchRequest,
   PaperSearchResult,
@@ -83,6 +84,11 @@ const secondPaper = paper(PAPER_TWO, 'Beta paper', 2025)
 const thirdPaper = paper(PAPER_THREE, 'Gamma paper', 2024)
 const requests: PaperSearchRequest[] = []
 const exports: string[][] = []
+const deleted = new Set<string>()
+const deletePapers = vi.fn(async ({ paperIds }: PaperDeleteRequest) => {
+  paperIds.forEach((id) => deleted.add(id))
+  return { deleted: paperIds.length, retained: 0, failures: [] }
+})
 const listProjects = vi.fn(async (): Promise<ProjectSummary[]> => projects)
 const getPaper = vi.fn(async (projectId: string, paperId: string): Promise<PaperDetail | null> => {
   if (projectId === PROJECT_ONE && paperId === PAPER_ONE) return firstPaper
@@ -113,7 +119,8 @@ function bridgeMock(): LitRootBridge {
     papers: {
       search: async (request) => {
         requests.push(request)
-        const items = request.projectId === PROJECT_ONE ? [firstPaper, thirdPaper] : [secondPaper]
+        const items = (request.projectId === PROJECT_ONE ? [firstPaper, thirdPaper] : [secondPaper])
+          .filter((paper) => !deleted.has(paper.id))
         return { items, total: items.length, years: [items[0]?.year ?? 2025] }
       },
       get: getPaper,
@@ -121,6 +128,7 @@ function bridgeMock(): LitRootBridge {
       markOpened: async () => '2026-08-29T00:00:00.000Z',
       openWindow: async () => undefined,
       reveal: async () => undefined,
+      delete: deletePapers,
       export: async (_projectId, paperIds) => {
         exports.push(paperIds)
         return { papers: paperIds.length, images: 0, files: paperIds.length, failures: [] }
@@ -174,6 +182,8 @@ async function useCompactDensity(): Promise<void> {
 beforeEach(async () => {
   requests.length = 0
   exports.length = 0
+  deleted.clear()
+  deletePapers.mockClear()
   listProjects.mockClear()
   listProjects.mockImplementation(async () => projects)
   getPaper.mockClear()
@@ -538,6 +548,39 @@ describe('workspace tabs', () => {
       .find((button) => button.textContent?.includes('仅文本'))
     await act(async () => { exportButton?.click() })
     expect(exports).toEqual([[PAPER_ONE, PAPER_THREE]])
+  })
+
+  it.each([
+    { ids: [PAPER_ONE], menuLabel: '删除文献…', title: '删除“Alpha paper”？' },
+    { ids: [PAPER_ONE, PAPER_THREE], menuLabel: '删除所选 2 篇文献…', title: '删除所选 2 篇文献？' }
+  ])('confirms $menuLabel before removing the selected rows', async ({ ids, menuLabel, title }) => {
+    const firstRow = await waitFor(() => container.querySelector<HTMLElement>(`[data-paper-id="${PAPER_ONE}"]`))
+    const thirdRow = await waitFor(() => container.querySelector<HTMLElement>(`[data-paper-id="${PAPER_THREE}"]`))
+
+    const openConfirmation = async (): Promise<HTMLDialogElement> => {
+      await act(async () => firstRow.click())
+      if (ids.length > 1) {
+        await act(async () => thirdRow.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })))
+      }
+      await act(async () => firstRow.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+      const action = await waitFor(() => [...container.querySelectorAll<HTMLButtonElement>('.paper-context-menu button')]
+        .find((button) => button.textContent === menuLabel))
+      await act(async () => action.click())
+      const dialog = await waitFor(() => container.querySelector<HTMLDialogElement>('dialog[open]'))
+      expect(dialog.querySelector('h2')?.textContent).toBe(title)
+      return dialog
+    }
+
+    const cancelled = await openConfirmation()
+    await act(async () => cancelled.querySelector<HTMLButtonElement>('footer button')?.click())
+    expect(deletePapers).not.toHaveBeenCalled()
+
+    const confirmed = await openConfirmation()
+    expect(deletePapers).not.toHaveBeenCalled()
+    await act(async () => confirmed.querySelector<HTMLButtonElement>('footer button:last-child')?.click())
+    expect(deletePapers).toHaveBeenCalledExactlyOnceWith({ projectId: PROJECT_ONE, paperIds: ids })
+    await waitFor(() => ids.every((id) => !container.querySelector(`[data-paper-id="${id}"]`)))
+    expect(Boolean(container.querySelector(`[data-paper-id="${PAPER_THREE}"]`))).toBe(ids.length === 1)
   })
 })
 

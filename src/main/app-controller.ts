@@ -10,6 +10,7 @@ import type {
   MetadataUpdateRequest,
   NoteReadRequest,
   NoteWriteRequest,
+  PaperDeleteRequest,
   PaperSearchRequest,
   PaperExportResult,
   ProjectSummary,
@@ -189,6 +190,10 @@ export class AppController {
 
   getPaper(projectId: string, paperId: string) {
     return this.clientFor(projectId).then((client) => client.getPaper(projectId, paperId))
+  }
+
+  deletePapers(request: PaperDeleteRequest) {
+    return this.clientFor(request.projectId).then((client) => client.deletePapers(request))
   }
 
   markPaperOpened(projectId: string, paperId: string) {

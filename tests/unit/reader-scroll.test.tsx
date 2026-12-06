@@ -99,6 +99,7 @@ function bridgeMock(): LitRootBridge {
       markOpened: async () => '2026-08-29T00:00:00.000Z',
       openWindow: async () => undefined,
       reveal: async () => undefined,
+      delete: unused,
       export: async () => null,
       copyImage: async () => undefined,
       openImage: async () => undefined,

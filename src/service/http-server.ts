@@ -8,6 +8,7 @@ import {
   metadataUpdateRequestSchema,
   noteReadRequestSchema,
   noteWriteRequestSchema,
+  paperDeleteRequestSchema,
   paperExportExecuteRequestSchema,
   paperExportRequestSchema,
   paperSearchRequestSchema
@@ -209,6 +210,11 @@ export class LitRootHttpServer {
     if (method === 'POST' && path[2] === 'search' && path.length === 3) {
       const body = paperSearchRequestSchema.parse({ ...await readJson(request) as object, projectId: selectedProjectId })
       sendJson(response, 200, project.search(body))
+      return
+    }
+    if (method === 'POST' && path[2] === 'papers' && path[3] === 'delete' && path.length === 4) {
+      const body = paperDeleteRequestSchema.parse({ ...await readJson(request) as object, projectId: selectedProjectId })
+      sendJson(response, 200, await project.deletePapers(body.paperIds))
       return
     }
     if (path[2] === 'papers' && path[3]) {

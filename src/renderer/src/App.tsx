@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type {
   FeedSubscription,
   PaperDetail,
+  PaperListItem,
   ProjectSummary
 } from '../../shared/contracts'
 import { AddPapersDialog } from './AddPapersDialog'
@@ -240,6 +241,34 @@ function WorkspaceApp() {
         reportError(`已导出 ${result.papers} 篇文献、${result.images} 张图片；${result.failures.length} 个文件失败。`)
       } else {
         toast.success(`已导出 ${result.papers} 篇文献、${result.images} 张图片。`)
+      }
+    } catch (error) {
+      reportError(errorMessage(error))
+    }
+  }
+
+  const deletePapers = async (papers: PaperListItem[]): Promise<void> => {
+    const [first] = papers
+    if (!projectId || !first) return
+    const confirmed = await confirm({
+      title: papers.length === 1 ? `删除“${first.title}”？` : `删除所选 ${papers.length} 篇文献？`,
+      message: '正文文件将被永久删除。笔记、元数据和配图会保留。',
+      confirmLabel: '删除',
+      danger: true
+    })
+    if (!confirmed) return
+    try {
+      const result = await bridge().papers.delete({ projectId, paperIds: papers.map((paper) => paper.id) })
+      if (currentProject.current === projectId) bumpRevision()
+      const summary = `已删除 ${result.deleted} 个正文文件。`
+      const retained = result.retained ? `其中 ${result.retained} 篇文献仍有其他副本。` : ''
+      const [failure] = result.failures
+      if (failure) {
+        reportError(`${summary}${retained}${result.failures.length} 篇删除失败。${failure.message}`)
+      } else if (retained) {
+        toast.info(`${summary}${retained}`)
+      } else {
+        toast.success(summary)
       }
     } catch (error) {
       reportError(errorMessage(error))
@@ -552,6 +581,7 @@ function WorkspaceApp() {
                   openFetchDialog({ targets, batch: true, skippedCount })
                 }}
                 onExport={(paperIds, includeImages) => { void exportPapers(paperIds, includeImages) }}
+                onDelete={(papers) => { void deletePapers(papers) }}
                 onPageChange={library.changePage}
                 onPageSizeChange={library.changePageSize}
               />

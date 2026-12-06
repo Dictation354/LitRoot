@@ -73,6 +73,7 @@ function facade(transport: LitRootTransportBridge): LitRootBridge {
       markOpened: (projectId, paperId) => value(transport.papers.markOpened(projectId, paperId)),
       openWindow: (projectId, paperId) => complete(transport.papers.openWindow(projectId, paperId)),
       reveal: (projectId, paperId) => complete(transport.papers.reveal(projectId, paperId)),
+      delete: (request) => value(transport.papers.delete(request)),
       export: (projectId, paperIds, includeImages) => value(
         transport.papers.export(projectId, paperIds, includeImages)
       ),

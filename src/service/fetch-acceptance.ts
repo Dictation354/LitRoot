@@ -33,21 +33,13 @@ async function exists(path: string): Promise<boolean> {
 }
 
 export class FetchAcceptance {
-  private queued: Promise<void> = Promise.resolve()
-
   constructor(
     private readonly layout: ProjectLayout,
     private readonly database: ProjectDatabase,
     private readonly scanner: ProjectScanner
   ) {}
 
-  accept(run: FetchRun, index: number, record: ParsedTerminalRecord, staging: string): Promise<void> {
-    const task = this.queued.then(() => this.acceptItem(run, index, record, staging))
-    this.queued = task.catch(() => undefined)
-    return task
-  }
-
-  private async acceptItem(run: FetchRun, index: number, record: ParsedTerminalRecord, staging: string): Promise<void> {
+  async accept(run: FetchRun, index: number, record: ParsedTerminalRecord, staging: string): Promise<void> {
     const item = run.items[index - 1]!
     const refreshId = run.refreshPaperIds?.[index - 1] ?? run.refreshPaperId
     projectRecord(item, record)

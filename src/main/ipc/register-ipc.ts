@@ -22,6 +22,7 @@ import {
   noteWriteRequestSchema,
   markFeedReadRequestSchema,
   journalSearchRequestSchema,
+  paperDeleteRequestSchema,
   paperSearchRequestSchema,
   runtimeTargetSchema
 } from '../../shared/contracts.js'
@@ -131,6 +132,8 @@ export function registerIpc(
     const path = await controller.paperHostPath(identifier.parse(projectId), identifier.parse(paperId))
     shell.showItemInFolder(path)
   }))
+  ipcMain.handle(IPC.papersDelete, trusted((_event, request) =>
+    controller.deletePapers(paperDeleteRequestSchema.parse(request))))
   ipcMain.handle(IPC.papersExport, trusted((_event, projectId, paperIds, includeImages) =>
     controller.exportPapers(
       BrowserWindow.fromWebContents(_event.sender)!,

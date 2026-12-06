@@ -2,6 +2,18 @@
 
 [English](CHANGELOG.md)
 
+## [1.4.2](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.2) — 2026-12-06
+
+### 新增
+
+- 在文献列表右键菜单中删除单篇或批量删除所选文献。确认后永久删除对应的 Markdown 正文并刷新列表。笔记、元数据和配图会保留，其他副本仍在列表中时会显示提示。
+
+### 文档
+
+- 更新中英文入门指南，加入文献列表、添加文献和阅读器笔记的截图。
+
+[完整变更](https://github.com/Dictation354/LitRoot/compare/v1.4.1...v1.4.2)
+
 ## [1.4.1](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.1) — 2026-12-03
 
 ### 改进

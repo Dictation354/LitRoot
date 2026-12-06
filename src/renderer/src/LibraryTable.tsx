@@ -31,6 +31,7 @@ interface LibraryTableProps {
   onReveal(paper: PaperListItem): void
   onBatchRefresh(papers: PaperListItem[], skippedCount: number): void
   onExport(paperIds: string[], includeImages: boolean): void
+  onDelete(papers: PaperListItem[]): void
   onAddPaper?(): void
   onClearFilters?(): void
 }
@@ -162,6 +163,7 @@ export function LibraryTable({
   onReveal,
   onBatchRefresh,
   onExport,
+  onDelete,
   onAddPaper,
   onClearFilters
 }: LibraryTableProps) {
@@ -299,7 +301,7 @@ export function LibraryTable({
       ? items.filter((item) => selected.has(item.id))
       : [paper]
     setContextMenu({
-      ...pointerMenuPosition(event.clientX, event.clientY, 216, 278),
+      ...pointerMenuPosition(event.clientX, event.clientY, 216, 318),
       paper,
       papers: contextPapers
     })
@@ -513,6 +515,10 @@ export function LibraryTable({
             <MenuSeparator className="paper-context-separator" />
             <MenuItem onClick={() => contextAction(() => onExport(exportIds, false))}>导出文件（仅文本）</MenuItem>
             <MenuItem onClick={() => contextAction(() => onExport(exportIds, true))}>导出文件（文本 + 图片）</MenuItem>
+            <MenuSeparator className="paper-context-separator" />
+            <MenuItem danger onClick={() => contextAction(() => onDelete(contextMenu.papers))}>
+              {count === 1 ? '删除文献…' : `删除所选 ${count} 篇文献…`}
+            </MenuItem>
           </PopupMenu>
         )
       })()}

@@ -2,6 +2,18 @@
 
 [中文](CHANGELOG_CN.md)
 
+## [1.4.2](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.2) — 2026-12-06
+
+### Added
+
+- Delete a single paper or multiple selected papers from the library context menu. After confirmation, LitRoot permanently deletes the selected Markdown files and refreshes the list. Notes, metadata, and images are retained. LitRoot reports when another copy remains indexed.
+
+### Documentation
+
+- Updated the Chinese and English getting-started guides with screenshots of the library, paper import, and reader with notes.
+
+[Full changes](https://github.com/Dictation354/LitRoot/compare/v1.4.1...v1.4.2)
+
 ## [1.4.1](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.1) — 2026-12-03
 
 ### Improved
