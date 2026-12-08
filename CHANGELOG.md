@@ -2,6 +2,14 @@
 
 [中文](CHANGELOG_CN.md)
 
+## [1.4.3](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.3) — 2026-12-08
+
+### Improved
+
+- Deleting a paper also removes its unshared local images, fetched metadata, and any image directories left empty. LitRoot keeps images referenced by other papers, notes, and manually edited metadata.
+
+[Full changes](https://github.com/Dictation354/LitRoot/compare/v1.4.2...v1.4.3)
+
 ## [1.4.2](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.2) — 2026-12-06
 
 ### Added

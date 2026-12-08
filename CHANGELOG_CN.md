@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md)
 
+## [1.4.3](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.3) — 2026-12-08
+
+### 改进
+
+- 删除文献时会一并清理该文献独有的本地配图、抓取元数据和因此变空的配图目录。其他文献仍在引用的配图、笔记和手动修改的元数据会保留。
+
+[完整变更](https://github.com/Dictation354/LitRoot/compare/v1.4.2...v1.4.3)
+
 ## [1.4.2](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.2) — 2026-12-06
 
 ### 新增
