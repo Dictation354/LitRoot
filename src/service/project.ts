@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { copyFile, lstat, mkdir, unlink } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readFile, rmdir, unlink } from 'node:fs/promises'
 import { dirname, relative, resolve } from 'node:path'
 import type {
   MetadataUpdateRequest,
@@ -27,6 +27,7 @@ import { ProjectWatcher } from './watcher.js'
 import { PaperFetchRunner } from './fetch-runner.js'
 import { readPaperAsset, validatedImageFileInside, type AssetPayload } from './assets.js'
 import { candidateAssetPath } from './paper-markdown.js'
+import { fetchedMetadataPath } from './fetched-metadata.js'
 import { canonicalDirectory, canonicalFileInside, isPathInside, portableRelativePath } from './safe-fs.js'
 import type { PaperFetchCommand } from './paper-fetch-command.js'
 
@@ -169,8 +170,10 @@ export class LitRootProject {
           if (file !== paper.filePath || !isPathInside(this.layout.papers, file)) {
             throw new LitRootError('invalid_paper_path', '正文文件不存在或路径不安全。')
           }
+          const cleanup = await this.collectPaperArtifacts(paper)
           await unlink(file)
           deleted.push(paperId)
+          await this.removePaperArtifacts(cleanup)
         } catch (error) {
           failures.push({ paperId, message: error instanceof Error ? error.message : String(error) })
         }
@@ -179,6 +182,63 @@ export class LitRootProject {
       const retained = deleted.filter((paperId) => this.database.reference(paperId)).length
       return { deleted: deleted.length, retained, failures }
     })
+  }
+
+  /**
+   * 收集随文献一并删除的附属文件：正文引用的本地配图、抓取归档的配图和抓取元数据。
+   * 用户元数据覆盖与笔记按文献 ID 存放，不在此列。
+   * 仍被其他文献引用的图片会被排除。
+   */
+  private async collectPaperArtifacts(
+    paper: NonNullable<ReturnType<ProjectDatabase['reference']>>
+  ): Promise<{ assets: string[]; sidecar: string }> {
+    const sidecar = fetchedMetadataPath(this.layout.metadata, paper.relativePath)
+    const sources = new Set(paper.assetPaths)
+    try {
+      const stored = JSON.parse(await readFile(sidecar, 'utf8')) as { assets?: Array<{ archived?: unknown }> }
+      for (const entry of stored.assets ?? []) {
+        if (typeof entry.archived === 'string') sources.add(entry.archived)
+      }
+    } catch {
+      // 没有抓取元数据，或元数据不可读：只处理正文引用的图片。
+    }
+    const shared = new Set<string>()
+    for (const other of this.database.references()) {
+      if (other.id === paper.id) continue
+      for (const source of other.assetPaths) {
+        const candidate = candidateAssetPath(other.filePath, source)
+        if (candidate) shared.add(candidate)
+      }
+    }
+    const assets: string[] = []
+    for (const source of sources) {
+      const candidate = candidateAssetPath(paper.filePath, source)
+      if (!candidate || !isPathInside(this.layout.papers, candidate) || shared.has(candidate)) continue
+      const image = await validatedImageFileInside(this.layout.papers, candidate)
+      if (image && image === candidate) assets.push(image)
+    }
+    return { assets, sidecar }
+  }
+
+  private async removePaperArtifacts(artifacts: { assets: string[]; sidecar: string }): Promise<void> {
+    const directories = new Set<string>()
+    for (const asset of artifacts.assets) {
+      await unlink(asset).catch(() => undefined)
+      directories.add(dirname(asset))
+    }
+    await unlink(artifacts.sidecar).catch(() => undefined)
+    // 自深到浅清理因此变空的目录，止于 papers 根目录。
+    for (const start of directories) {
+      let current = start
+      while (current !== this.layout.papers && isPathInside(this.layout.papers, current)) {
+        try {
+          await rmdir(current)
+        } catch {
+          break
+        }
+        current = dirname(current)
+      }
+    }
   }
 
   async planExport(request: PaperExportRequest): Promise<PaperExportPlan> {

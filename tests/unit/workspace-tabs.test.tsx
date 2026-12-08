@@ -551,8 +551,8 @@ describe('workspace tabs', () => {
   })
 
   it.each([
-    { ids: [PAPER_ONE], menuLabel: '删除文献…', title: '删除“Alpha paper”？' },
-    { ids: [PAPER_ONE, PAPER_THREE], menuLabel: '删除所选 2 篇文献…', title: '删除所选 2 篇文献？' }
+    { ids: [PAPER_ONE], menuLabel: '删除文献', title: '删除“Alpha paper”？' },
+    { ids: [PAPER_ONE, PAPER_THREE], menuLabel: '删除所选 2 篇文献', title: '删除所选 2 篇文献？' }
   ])('confirms $menuLabel before removing the selected rows', async ({ ids, menuLabel, title }) => {
     const firstRow = await waitFor(() => container.querySelector<HTMLElement>(`[data-paper-id="${PAPER_ONE}"]`))
     const thirdRow = await waitFor(() => container.querySelector<HTMLElement>(`[data-paper-id="${PAPER_THREE}"]`))

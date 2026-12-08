@@ -1,9 +1,10 @@
-import { mkdtemp, mkdir, readFile, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ServiceEventBus } from '../../src/service/events.js'
+import { fetchedMetadataPath } from '../../src/service/fetched-metadata.js'
 import { initializeProject } from '../../src/service/project-layout.js'
 import { LitRootProject } from '../../src/service/project.js'
 import { createFakePaperFetch, paperMarkdown, waitFor, writePaper } from '../helpers.js'
@@ -332,6 +333,45 @@ describe('project lifecycle', () => {
     const paper = project.search({ projectId: project.layout.id }).items[0]
     if (!paper) throw new Error('Expected scanned paper.')
     await expect(project.readAsset(paper.id, 'assets/escape.png')).resolves.toBeNull()
+    await project.close()
+  })
+
+  it('deletes a paper with its images and fetched metadata but keeps shared images, notes and overrides', async () => {
+    const { projectPath, layout, project } = await fixture()
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const own = join(layout.papers, 'assets', 'tok', 'id1')
+    await mkdir(own, { recursive: true })
+    await writeFile(join(own, '1-own.png'), png)
+    await writeFile(join(layout.papers, 'assets', 'shared.png'), png)
+    await writePaper(projectPath, 'a.md', paperMarkdown({
+      title: 'A', doi: '10.4242/a', body: '![own](assets/tok/id1/1-own.png)\n![shared](assets/shared.png)'
+    }))
+    await writePaper(projectPath, 'b.md', paperMarkdown({
+      title: 'B', doi: '10.4242/b', body: '![shared](assets/shared.png)'
+    }))
+    await project.start()
+    const a = project.search({ projectId: layout.id, query: 'A' }).items.find((paper) => paper.title === 'A')
+    if (!a) throw new Error('Expected paper A.')
+    await project.updateMetadata({ projectId: layout.id, paperId: a.id, patch: { title: 'A corrected' } })
+    const note = await project.readNote('paper', a.id)
+    await project.writeNote('paper', 'Keep this note.', note.revision, a.id)
+    const sidecar = fetchedMetadataPath(layout.metadata, a.relativePath)
+    await writeFile(sidecar, JSON.stringify({
+      revision: 'x', metadata: {}, verifiedUrl: null, archiveKey: 'k', sourceSha256: 's', missingAssets: 0,
+      assets: [{ source: 'assets/tok/id1/1-own.png', archived: 'assets/tok/id1/1-own.png', sourceSha256: 'h', archivedSha256: 'h' }]
+    }))
+
+    const result = await project.deletePapers([a.id])
+    expect(result).toMatchObject({ deleted: 1, failures: [] })
+    await expect(stat(join(projectPath, 'papers', 'a.md'))).rejects.toThrow()
+    await expect(stat(join(own, '1-own.png'))).rejects.toThrow()
+    await expect(stat(own)).rejects.toThrow()
+    await expect(stat(sidecar)).rejects.toThrow()
+    await expect(stat(join(layout.papers, 'assets', 'shared.png'))).resolves.toBeTruthy()
+    await expect(stat(join(projectPath, 'papers', 'b.md'))).resolves.toBeTruthy()
+    const overrides = (await readdir(layout.metadata)).filter((name) => !name.startsWith('fetched-'))
+    expect(overrides.length).toBeGreaterThan(0)
+    await expect(stat(note.path)).resolves.toBeTruthy()
     await project.close()
   })
 

@@ -423,6 +423,11 @@ export class ProjectDatabase {
     return row ? paperReference(row) : null
   }
 
+  references(): PaperReference[] {
+    const rows = this.database.prepare(`SELECT ${PAPER_REFERENCE_COLUMNS} FROM papers`).all() as Row[]
+    return rows.map(paperReference)
+  }
+
   markOpened(paperId: string, at = now()): string | null {
     const result = this.database.prepare('UPDATE papers SET last_opened_at = ? WHERE id = ?').run(at, paperId)
     return asNumber(result.changes) === 1 ? at : null

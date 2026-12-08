@@ -252,7 +252,7 @@ function WorkspaceApp() {
     if (!projectId || !first) return
     const confirmed = await confirm({
       title: papers.length === 1 ? `删除“${first.title}”？` : `删除所选 ${papers.length} 篇文献？`,
-      message: '正文文件将被永久删除。笔记、元数据和配图会保留。',
+      message: '正文、配图和抓取元数据将被永久删除。笔记和手动修改的元数据会保留。',
       confirmLabel: '删除',
       danger: true
     })

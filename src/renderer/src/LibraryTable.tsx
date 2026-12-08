@@ -517,7 +517,7 @@ export function LibraryTable({
             <MenuItem onClick={() => contextAction(() => onExport(exportIds, true))}>导出文件（文本 + 图片）</MenuItem>
             <MenuSeparator className="paper-context-separator" />
             <MenuItem danger onClick={() => contextAction(() => onDelete(contextMenu.papers))}>
-              {count === 1 ? '删除文献…' : `删除所选 ${count} 篇文献…`}
+              {count === 1 ? '删除文献' : `删除所选 ${count} 篇文献`}
             </MenuItem>
           </PopupMenu>
         )
