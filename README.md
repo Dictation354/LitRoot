@@ -51,7 +51,7 @@ LitRoot 是一款中文桌面文献管理器。你可以为每个课题选一个
 使用仓库指定的 [Node.js 版本](.node-version)，在仓库根目录执行以下命令。
 
 ```bash
-npm install --global pnpm@12.25.1
+npm install --global pnpm@12.26.0
 pnpm install --frozen-lockfile
 pnpm dev
 ```

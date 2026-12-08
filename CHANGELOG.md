@@ -7,6 +7,7 @@
 ### Improved
 
 - Deleting a paper also removes its unshared local images, fetched metadata, and any image directories left empty. LitRoot keeps images referenced by other papers, notes, and manually edited metadata.
+- Updated Electron to 45.6.1 and pnpm to 12.26.0.
 
 [Full changes](https://github.com/Dictation354/LitRoot/compare/v1.4.2...v1.4.3)
 

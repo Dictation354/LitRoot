@@ -51,7 +51,7 @@ To back up or move a project, copy its entire folder, including the hidden `.lit
 Use the [Node.js version specified by the repository](.node-version) and run these commands from the repository root.
 
 ```bash
-npm install --global pnpm@12.25.1
+npm install --global pnpm@12.26.0
 pnpm install --frozen-lockfile
 pnpm dev
 ```
