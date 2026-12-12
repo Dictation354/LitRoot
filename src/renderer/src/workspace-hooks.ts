@@ -7,6 +7,7 @@ import type {
   NoteDocument, NoteKind, MetadataField, ServiceEvent,
   PaperDetail,
   PaperListItem,
+  PaperSearchField,
   PaperSortField,
   ProjectSummary
 } from '../../shared/contracts'
@@ -66,6 +67,7 @@ export function useLibraryWorkspace({
   onMessage(message: string): void
 }) {
   const [query, setQuery] = useState('')
+  const [field, setField] = useState<PaperSearchField>('all')
   const [year, setYear] = useState<number | null>(null)
   const [offset, setOffset] = useState(0)
   const [papers, setPapers] = useState<PaperListItem[]>([])
@@ -111,6 +113,7 @@ export function useLibraryWorkspace({
     void bridge().papers.search({
       projectId,
       query: debouncedQuery,
+      field,
       year,
       sortBy: preferences.sortBy,
       sortDirection: preferences.sortDirection,
@@ -147,6 +150,7 @@ export function useLibraryWorkspace({
     projectId,
     projectStatus,
     debouncedQuery,
+    field,
     year,
     offset,
     preferences.sortBy,
@@ -195,6 +199,7 @@ export function useLibraryWorkspace({
 
   return {
     query,
+    field,
     year,
     offset,
     papers,
@@ -211,6 +216,11 @@ export function useLibraryWorkspace({
     setSelectionAnchorId,
     changeQuery(value: string) {
       setQuery(value)
+      setOffset(0)
+      clearSelection()
+    },
+    changeField(value: PaperSearchField) {
+      setField(value)
       setOffset(0)
       clearSelection()
     },

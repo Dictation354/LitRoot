@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md)
 
+## [1.4.4](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.4) — 2026-12-12
+
+### 新增
+
+- 文献库搜索可限定字段：标题、作者、期刊 / 会议、DOI、摘要、关键词或正文。默认的“全部字段”与之前的搜索方式相同。按摘要、关键词或正文搜索时，会显示该字段中命中的高亮片段。
+
+[完整变更](https://github.com/Dictation354/LitRoot/compare/v1.4.3...v1.4.4)
+
 ## [1.4.3](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.3) — 2026-12-08
 
 ### 改进

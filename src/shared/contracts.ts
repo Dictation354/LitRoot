@@ -146,9 +146,22 @@ export type PaperSortField = z.infer<typeof paperSortFieldSchema>
 export const sortDirectionSchema = z.enum(['asc', 'desc'])
 export type SortDirection = z.infer<typeof sortDirectionSchema>
 
+export const paperSearchFieldSchema = z.enum([
+  'all',
+  'title',
+  'authors',
+  'journal',
+  'doi',
+  'abstract',
+  'keywords',
+  'body'
+])
+export type PaperSearchField = z.infer<typeof paperSearchFieldSchema>
+
 export const paperSearchRequestSchema = z.object({
   projectId: z.string(),
   query: z.string().max(500).default(''),
+  field: paperSearchFieldSchema.default('all'),
   year: z.number().int().min(1000).max(9999).nullable().default(null),
   sortBy: paperSortFieldSchema.default('title'),
   sortDirection: sortDirectionSchema.default('asc'),

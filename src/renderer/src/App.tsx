@@ -543,6 +543,7 @@ function WorkspaceApp() {
                 items={library.papers}
                 loading={library.loadingPapers}
                 query={library.query}
+                field={library.field}
                 year={library.year}
                 years={library.years}
                 total={library.total}
@@ -553,6 +554,7 @@ function WorkspaceApp() {
                 preferences={library.preferences}
                 setPreferences={library.setPreferences}
                 onQueryChange={library.changeQuery}
+                onFieldChange={library.changeField}
                 onYearChange={library.changeYear}
                 onClearFilters={library.resetFilters}
                 onAddPaper={() => { setRefreshTarget(null); setFetchDialog(true) }}

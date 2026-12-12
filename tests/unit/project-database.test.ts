@@ -85,6 +85,38 @@ describe('project FTS index', () => {
     database.close()
   })
 
+  it('restricts a query to the selected field and snippets the matching column', () => {
+    const database = new ProjectDatabase(':memory:')
+    add(database, 'paper_aaaaaaaaaaaaaaaaaaaaaaaa', 'papers/title-hit.md', paperMarkdown({
+      title: 'Quasar survey', doi: '10.4242/title-hit', body: 'Nothing astronomical in this text.'
+    }))
+    add(database, 'paper_bbbbbbbbbbbbbbbbbbbbbbbb', 'papers/body-hit.md', paperMarkdown({
+      title: 'Different paper', doi: '10.4242/body-hit', body: 'A quasar appears in the body.'
+    }))
+    const titles = (field: 'all' | 'title' | 'body' | 'authors' | 'doi') => database.search({
+      projectId: 'project_test', query: 'quasar', field
+    }).items.map((item) => item.title)
+
+    expect(titles('all')).toEqual(['Different paper', 'Quasar survey'])
+    expect(titles('title')).toEqual(['Quasar survey'])
+    // The body also contains the `# title` heading, so a body search still sees both papers.
+    expect(titles('body')).toEqual(['Different paper', 'Quasar survey'])
+    expect(database.search({ projectId: 'project_test', query: 'appears', field: 'body' }).items.map((item) => item.title))
+      .toEqual(['Different paper'])
+    expect(database.search({ projectId: 'project_test', query: 'appears', field: 'title' }).total).toBe(0)
+    expect(titles('authors')).toEqual([])
+    expect(database.search({ projectId: 'project_test', query: 'Researcher', field: 'authors' }).total).toBe(2)
+    expect(database.search({ projectId: 'project_test', query: '10.4242/body', field: 'doi' }).items.map((item) => item.title))
+      .toEqual(['Different paper'])
+
+    const bodyHit = database.search({ projectId: 'project_test', query: 'appears', field: 'body' }).items[0]
+    expect(bodyHit?.searchSnippet).toContain('<mark>appears</mark>')
+    const titleHit = database.search({ projectId: 'project_test', query: 'quasar', field: 'title' }).items[0]
+    expect(titleHit?.searchSnippet).toBeNull()
+    expect(() => database.search({ projectId: 'project_test', query: '" OR title : (^', field: 'title' })).not.toThrow()
+    database.close()
+  })
+
   it('treats FTS operators as text instead of executable query syntax', () => {
     const database = new ProjectDatabase(':memory:')
     add(database, 'paper_cccccccccccccccccccccccc', 'papers/safe.md', paperMarkdown({ title: 'Safe title' }))

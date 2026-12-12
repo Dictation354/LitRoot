@@ -2,6 +2,14 @@
 
 [中文](CHANGELOG_CN.md)
 
+## [1.4.4](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.4) — 2026-12-12
+
+### Added
+
+- Restrict library search to a single field: title, authors, journal / venue, DOI, abstract, keywords, or body. The default "All fields" scope searches as before. Abstract, keyword, and body searches show a highlighted snippet from the matching field.
+
+[Full changes](https://github.com/Dictation354/LitRoot/compare/v1.4.3...v1.4.4)
+
 ## [1.4.3](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.3) — 2026-12-08
 
 ### Improved

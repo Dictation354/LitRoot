@@ -12,6 +12,7 @@ import type {
   FeedSubscription,
   PaperDetail,
   PaperListItem,
+  PaperSearchField,
   PaperSortField,
   ProjectSummary
 } from '../../shared/contracts'
@@ -673,11 +674,23 @@ export function ReaderWorkspace({
 
 /* ---- Library ---------------------------------------------------------------------------------- */
 
+const SEARCH_FIELD_OPTIONS: Array<{ value: PaperSearchField; label: string; placeholder: string }> = [
+  { value: 'all', label: '全部字段', placeholder: '搜索标题、作者、正文…' },
+  { value: 'title', label: '标题', placeholder: '搜索标题…' },
+  { value: 'authors', label: '作者', placeholder: '搜索作者…' },
+  { value: 'journal', label: '期刊 / 会议', placeholder: '搜索期刊或会议…' },
+  { value: 'doi', label: 'DOI', placeholder: '搜索 DOI…' },
+  { value: 'abstract', label: '摘要', placeholder: '搜索摘要…' },
+  { value: 'keywords', label: '关键词', placeholder: '搜索关键词…' },
+  { value: 'body', label: '正文', placeholder: '搜索正文…' }
+]
+
 export function LibraryWorkspace({
   project,
   items,
   loading,
   query,
+  field,
   year,
   years,
   total,
@@ -688,6 +701,7 @@ export function LibraryWorkspace({
   preferences,
   setPreferences,
   onQueryChange,
+  onFieldChange,
   onYearChange,
   onClearFilters,
   onAddPaper,
@@ -707,6 +721,7 @@ export function LibraryWorkspace({
   items: PaperListItem[]
   loading: boolean
   query: string
+  field: PaperSearchField
   year: number | null
   years: number[]
   total: number
@@ -717,6 +732,7 @@ export function LibraryWorkspace({
   preferences: LibraryPreferences
   setPreferences: Dispatch<SetStateAction<LibraryPreferences>>
   onQueryChange(value: string): void
+  onFieldChange(value: PaperSearchField): void
   onYearChange(value: number | null): void
   onClearFilters(): void
   onAddPaper(): void
@@ -733,6 +749,7 @@ export function LibraryWorkspace({
   onPageSizeChange(pageSize: number): void
 }) {
   const pageSize = preferences.pageSize
+  const placeholder = SEARCH_FIELD_OPTIONS.find((option) => option.value === field)?.placeholder ?? '搜索文献…'
   const searchRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const keydown = (event: KeyboardEvent): void => {
@@ -752,6 +769,14 @@ export function LibraryWorkspace({
           <span>{total} 篇文献</span>
         </div>
         <div className="library-actions">
+          <select
+            aria-label="搜索范围"
+            title="搜索范围"
+            value={field}
+            onChange={(event) => onFieldChange(event.target.value as PaperSearchField)}
+          >
+            {SEARCH_FIELD_OPTIONS.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
+          </select>
           <label className="search-box">
             <Icon name="search" />
             <input
@@ -763,7 +788,7 @@ export function LibraryWorkspace({
               onKeyDown={(event) => {
                 if (event.key === 'Escape' && query) { event.preventDefault(); onQueryChange('') }
               }}
-              placeholder="搜索标题、作者、正文…"
+              placeholder={placeholder}
             />
             {!query && <Kbd>/</Kbd>}
           </label>

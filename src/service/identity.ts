@@ -81,7 +81,11 @@ export function paperIdFor(
   return stableId('paper', identity)
 }
 
-export function safeFtsQuery(value: string): string | null {
+/**
+ * Turns free text into a prefix-matching FTS5 query. When `column` is given, every term is
+ * restricted to that column; callers must pass a trusted, whitelisted column name.
+ */
+export function safeFtsQuery(value: string, column: string | null = null): string | null {
   const terms = value
     .normalize('NFKC')
     .trim()
@@ -90,7 +94,8 @@ export function safeFtsQuery(value: string): string | null {
     .filter(Boolean)
     .slice(0, 16)
   if (terms.length === 0) return null
-  return terms.map((term) => `"${term}"*`).join(' AND ')
+  const prefix = column ? `${column} : ` : ''
+  return terms.map((term) => `${prefix}"${term}"*`).join(' AND ')
 }
 
 export function sha256(data: string | Uint8Array): string {

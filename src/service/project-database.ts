@@ -8,6 +8,7 @@ import type {
   PaperDetail,
   PaperListItem,
   PaperMetadata,
+  PaperSearchField,
   PaperSearchRequest,
   PaperSearchResult,
   PaperSortField,
@@ -106,6 +107,20 @@ const SCHEMA = `
     tokenize = 'unicode61 remove_diacritics 2'
   );
 `
+
+/**
+ * FTS column (and snippet column index in `paper_fts`) for each searchable field. Short fields
+ * already shown in the row get no snippet; long text fields show the matching passage.
+ */
+const SEARCH_FIELD_COLUMNS: Record<Exclude<PaperSearchField, 'all'>, { column: string; snippet: number | null }> = {
+  title: { column: 'title', snippet: null },
+  authors: { column: 'authors', snippet: null },
+  journal: { column: 'journal', snippet: null },
+  doi: { column: 'doi', snippet: null },
+  abstract: { column: 'abstract', snippet: 7 },
+  keywords: { column: 'keywords', snippet: 8 },
+  body: { column: 'body', snippet: 9 }
+}
 
 function now(): string {
   return new Date().toISOString()
@@ -365,13 +380,16 @@ export class ProjectDatabase {
   search(request: PaperSearchRequest): PaperSearchResult {
     const parsed = {
       query: request.query?.trim() ?? '',
+      field: request.field ?? 'all',
       year: request.year ?? null,
       sortBy: request.sortBy ?? 'title',
       sortDirection: request.sortDirection ?? 'asc',
       limit: request.limit ?? 50,
       offset: request.offset ?? 0
     }
-    const match = safeFtsQuery(parsed.query)
+    const fieldColumn = parsed.field === 'all' ? null : SEARCH_FIELD_COLUMNS[parsed.field]
+    const match = safeFtsQuery(parsed.query, fieldColumn?.column ?? null)
+    const snippetColumn = fieldColumn ? fieldColumn.snippet : 9
     const conditions: string[] = []
     const values: Array<string | number> = []
     if (match) {
@@ -384,8 +402,8 @@ export class ProjectDatabase {
     }
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
     const from = match ? 'FROM paper_fts JOIN papers p ON p.id = paper_fts.paper_id' : 'FROM papers p'
-    const snippet = match
-      ? "snippet(paper_fts, 9, '<mark>', '</mark>', '…', 24)"
+    const snippet = match && snippetColumn !== null
+      ? `snippet(paper_fts, ${snippetColumn}, '<mark>', '</mark>', '…', 24)`
       : 'NULL'
     const rows = this.database.prepare(`
       SELECT ${PAPER_LIST_COLUMNS}, ${snippet} AS search_snippet

@@ -33,5 +33,7 @@ describe('paper identity', () => {
     expect(paperIdFor('10.1234/test', null, 'papers/a.md')).toBe(paperIdFor('10.1234/test', 'https://other.test', 'papers/b.md'))
     expect(paperIdFor(null, null, 'papers/a.md')).not.toBe(paperIdFor(null, null, 'papers/b.md'))
     expect(safeFtsQuery('title" OR * ^ (body)')).toBe('"title"* AND "OR"* AND "body"*')
+    expect(safeFtsQuery('deep  learning', 'title')).toBe('title : "deep"* AND title : "learning"*')
+    expect(safeFtsQuery('  ', 'title')).toBeNull()
   })
 })
