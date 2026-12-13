@@ -57,6 +57,7 @@ function paper(id: string, title: string, revision: string): PaperDetail {
     overrides: {},
     markdown: `# ${title}\n\n![Figure](assets/figure.png)`,
     markdownRevision: revision,
+    supplementaryFiles: [],
     assetPaths: ['assets/figure.png']
   }
 }

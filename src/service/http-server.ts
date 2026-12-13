@@ -94,6 +94,7 @@ async function readFetchRequest(request: IncomingMessage): Promise<object> {
 }
 
 const fetchStreamHeader = z.object({
+  mode: z.string().optional(),
   concurrency: z.number().optional(),
   refreshPaperId: z.string().optional(),
   refreshBatch: z.boolean().optional()
@@ -236,6 +237,12 @@ export class LitRootHttpServer {
       }
       if (method === 'POST' && path[4] === 'opened' && path.length === 5) {
         sendJson(response, 200, { openedAt: project.markPaperOpened(selectedPaperId) })
+        return
+      }
+      if (method === 'GET' && path[4] === 'supplementary' && path.length === 5) {
+        const filename = url.searchParams.get('filename')
+        if (!filename) throw new LitRootError('invalid_supplementary', '补充材料文件名无效。')
+        sendJson(response, 200, { relativePath: await project.supplementaryPath(selectedPaperId, filename) })
         return
       }
       if (method === 'GET' && path[4] === 'assets' && path.length === 5) {

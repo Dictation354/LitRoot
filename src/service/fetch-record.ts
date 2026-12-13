@@ -32,6 +32,8 @@ export interface ParsedTerminalRecord {
   contentKind: ContentKind | null
   outputPath: string | null
   markdownArtifacts: FileArtifact[]
+  target: string | null
+  diagnostic: FileArtifact | null
   imageIndex: FileArtifact | null
   outputSha256: string | null
   completionOrder: number | null
@@ -106,6 +108,11 @@ export function parseTerminalRecord(
   const markdownArtifacts = artifacts.filter((item) => /markdown/i.test(item.kind))
   const rank = ['primary_markdown', 'saved_markdown', 'reading_markdown']
   markdownArtifacts.sort((left, right) => (rank.indexOf(left.kind) + 4) % 4 - (rank.indexOf(right.kind) + 4) % 4)
+  let diagnostic = artifacts.find((item) => item.kind === 'diagnostic' && /[/\\]diagnostics\.json$/.test(item.path)) ?? null
+  if (receipt && Array.isArray(value.diagnostic_paths)) {
+    const path = value.diagnostic_paths.map(text).find((path) => path && /[/\\]diagnostics\.json$/.test(path))
+    if (path) diagnostic = { kind: 'diagnostic', path, sha256: null }
+  }
   let imageIndex = artifacts.find((item) => item.kind === 'image_index') ?? null
   if (receipt) {
     const indexPath = text(value.image_index_path)
@@ -211,6 +218,8 @@ export function parseTerminalRecord(
     outputSha256: markdown?.sha256 ?? null,
     markdownArtifacts,
     imageIndex,
+    target: text(acceptanceRecord.target),
+    diagnostic,
     completionOrder: null,
     raw: value
   }
@@ -245,6 +254,7 @@ export function itemFor(index: number, query: string): FetchItem {
     query,
     stage: 'queued',
     stageStartedAt: new Date().toISOString(),
+    supplementary: null,
     assetProgress: null,
     state: 'pending',
     attempt: 1,

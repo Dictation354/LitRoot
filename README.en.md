@@ -16,7 +16,7 @@ Choose the file for your platform from the [latest release](https://github.com/D
 | Linux x64 | Install the `.deb` on Debian or Ubuntu, or make the `.AppImage` executable and open it. |
 | macOS 15 or later on Apple Silicon | Open the `arm64-unsigned.dmg`. The package is unsigned and unnotarized, so macOS may show a security prompt on first launch. |
 
-To fetch new papers, also install **paper-fetch 8.4.2 or a later stable release**. You can skip this step to browse an existing paper-fetch collection. Native mode includes Node.js. For WSL2 on Windows, install both paper-fetch and Node.js in the selected distribution (24.x from 24.23.0 or 26.x from 26.14.0). [Download paper-fetch](https://github.com/Dictation354/paper-fetch-skill/releases/latest)
+Fetching papers or supplementary files, refreshing papers, and resuming tasks all require **paper-fetch 8.5.0 or a later stable release**. You can browse existing papers and task history without installing paper-fetch. Native mode includes Node.js. For WSL2 on Windows, install both paper-fetch and Node.js in the selected distribution (24.x from 24.23.0 or 26.x from 26.14.0). [Download paper-fetch](https://github.com/Dictation354/paper-fetch-skill/releases/latest)
 
 ## Read your first paper
 
@@ -34,11 +34,23 @@ Search the current project by title, author, or words from the text. Use the yea
 
 To follow a journal, add it by name or ISSN under **期刊雷达** (Journal Radar). **最近文献** (Recent papers) shows works first registered with Crossref in the past seven days by default. You can look back up to 30 days. Select the works you want, choose a project, and click **添加到项目** (Add to project) to fetch them.
 
+## Supplementary files and export
+
+Select **抓取补充材料** (Fetch supplementary files) when adding papers, adding from Journal Radar, or refreshing. This option is off by default. For existing papers, use the library context menu, batch toolbar, or reader menu to fetch attachments separately. This leaves the Markdown and figures untouched. Batch requests skip papers without a DOI and show the number skipped.
+
+Expand **详情** (Details) for a paper in a fetch task to see counts of full-size images, accepted previews, and fallback previews. Only positive counts appear.
+
+Progress shows download and missing file counts and distinguishes confirmed absence from incomplete discovery. Under **信息** (Info), click an attachment name to locate it in the system file manager. An ordinary refresh keeps existing attachments.
+
+Use the library context menu or batch toolbar to export text alone, text with images, or text with both images and supplementary files. Keep the exported `papers/` folder together to preserve relative links. Opening a legacy project leaves files in place. A successful refresh reorganizes that paper’s images. Exporting a legacy paper reorganizes only the exported copy.
+
 ## Where are my files?
 
 | Content | Location inside the project folder |
 | --- | --- |
-| Papers and their images | `papers/` |
+| Paper | `papers/Smith_2025_Climate.md` |
+| Images, if present | `papers/Smith_2025_Climate_assets/` |
+| Supplementary files, if present | `papers/Smith_2025_Climate_supplementary/` |
 | Notes for one paper | `notes/papers/<paper-id>.md` |
 | Notes for the whole project | `notes/project.md` |
 | Your corrections to authors, years, and other metadata | `.litroot/metadata/` |

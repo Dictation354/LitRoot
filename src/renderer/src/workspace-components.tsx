@@ -527,7 +527,7 @@ function ReaderMoreMenu({
   onOpenExternal
 }: {
   paper: PaperDetail
-  onRefresh(paper: PaperDetail): void
+  onRefresh(paper: PaperDetail, supplementary?: boolean): void
   onOpenWindow(paper: PaperDetail): void
   onReveal(paper: PaperDetail): void
   onOpenExternal(url: string): void
@@ -543,11 +543,12 @@ function ReaderMoreMenu({
         label="更多操作"
         aria-haspopup="menu"
         aria-expanded={position !== null}
-        onClick={(event) => setPosition(anchoredMenuPosition(event.currentTarget, 196, 168))}
+        onClick={(event) => setPosition(anchoredMenuPosition(event.currentTarget, 196, 200))}
       />
       {position && (
         <PopupMenu className="reader-more-menu" layerClassName="reader-more-layer" label="文献操作" position={position} onClose={() => setPosition(null)}>
           <MenuItem icon="refresh" onClick={run(() => onRefresh(paper))}>安全刷新…</MenuItem>
+          <MenuItem icon="download" disabled={!paper.doi} onClick={run(() => onRefresh(paper, true))}>抓取补充材料</MenuItem>
           <MenuSeparator />
           <MenuItem icon="external" onClick={run(() => onOpenWindow(paper))}>在新窗口打开</MenuItem>
           <MenuItem icon="search" disabled={!online} onClick={run(() => onOpenExternal(online))}>在线查看</MenuItem>
@@ -590,7 +591,7 @@ export function ReaderWorkspace({
   onOpenExternal(url: string): void
   onOpenWindow(paper: PaperDetail): void
   onReveal(paper: PaperDetail): void
-  onRefresh(paper: PaperDetail): void
+  onRefresh(paper: PaperDetail, supplementary?: boolean): void
   onResizePointerDown: PointerEventHandler<HTMLDivElement>
   onResizeKeyDown: KeyboardEventHandler<HTMLDivElement>
 }) {
@@ -742,8 +743,8 @@ export function LibraryWorkspace({
   onOpenWindow(paper: PaperListItem): void
   onOpenOnline(paper: PaperListItem): void
   onReveal(paper: PaperListItem): void
-  onBatchRefresh(papers: PaperListItem[], skippedCount: number): void
-  onExport(paperIds: string[], includeImages: boolean): void
+  onBatchRefresh(papers: PaperListItem[], skippedCount: number, supplementary?: boolean): void
+  onExport(paperIds: string[], includeImages: boolean, includeSupplementary?: boolean): void
   onDelete(papers: PaperListItem[]): void
   onPageChange(offset: number): void
   onPageSizeChange(pageSize: number): void

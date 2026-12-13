@@ -1,6 +1,7 @@
 import { useModalDialog } from './workspace-hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FetchRun, ProjectSummary, ServiceEvent } from '../../shared/contracts'
+import { paperFetchRequirement } from '../../shared/dependency-repair'
 import { DEFAULT_FETCH_CONCURRENCY, MAX_FETCH_CONCURRENCY } from '../../shared/contracts'
 import { parseBatchInput } from '../../shared/batch-input'
 import { bridge, errorMessage } from './bridge'
@@ -16,6 +17,7 @@ interface AddPapersDialogProps {
     targets: Array<{ paperId: string; query: string }>
     batch: boolean
     skippedCount: number
+    supplementary?: boolean
   } | null
   focusRunId?: string | null
   onClose(): void
@@ -51,6 +53,11 @@ function StageElapsed({ startedAt }: { startedAt: string }) {
   return <span>{Math.max(0, Math.floor((tick - Date.parse(startedAt)) / 1000))} 秒</span>
 }
 
+const modeLabel = { body: '正文', all: '正文和补充材料', supplementary: '补充材料' }
+const supplementaryLabel = {
+  complete: '补充材料已下载', partial: '补充材料部分下载', empty: '已确认无补充材料',
+  incomplete: '补充材料查找未完成', failed: '补充材料抓取失败'
+}
 const assetLabel = { figure: '正文图', formula: '公式', table: '表格图', supplementary: '补充材料' }
 
 const activeRunStates: ReadonlyArray<FetchRun['state']> = ['queued', 'running', 'cancelling']
@@ -94,6 +101,7 @@ export function AddPapersDialog({
   const [runs, setRuns] = useState<FetchRun[]>([])
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [message, setMessage] = useState('')
+  const [includeSupplementary, setIncludeSupplementary] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const createRequest = useRef(0)
   const [page, setPage] = useState(0)
@@ -111,6 +119,7 @@ export function AddPapersDialog({
     let cancelled = false
     setMessage('')
     setRuns([])
+    setIncludeSupplementary(false)
     setSelectedRunId(focusRunId ?? null)
     if (refresh) setInput(refresh.targets.map((target) => target.query).join('\n'))
     void bridge().fetch.list(project.id).then((items) => {
@@ -158,6 +167,7 @@ export function AddPapersDialog({
 
   if (!open) return null
 
+  const standalone = refresh?.supplementary
   const create = async (overrideInput?: string): Promise<void> => {
     if (submitting) return
     const request = ++createRequest.current
@@ -168,6 +178,7 @@ export function AddPapersDialog({
       const run = await bridge().fetch.create({
         projectId: project.id,
         inputs: parsed.inputs,
+        ...(standalone && !overrideInput ? { mode: 'supplementary' } : includeSupplementary ? { mode: 'all' } : {}),
         concurrency,
         ...(refresh && !overrideInput
           ? refresh.batch
@@ -214,7 +225,7 @@ export function AddPapersDialog({
         <header className="modal-header">
           <div>
             <span className="eyebrow">{project.name}</span>
-            <h2 id="fetch-title">{refresh?.batch ? '批量刷新文献' : refresh ? '安全刷新文献' : '添加文献'}</h2>
+            <h2 id="fetch-title">{standalone ? '抓取补充材料' : refresh?.batch ? '批量刷新文献' : refresh ? '安全刷新文献' : '添加文献'}</h2>
           </div>
           <IconButton icon="x" label="关闭" onClick={() => {
             if (refresh) setInput('')
@@ -224,7 +235,7 @@ export function AddPapersDialog({
         <div className="fetch-layout">
           <div className="fetch-create">
             <label className="field">
-              <span className="field-label">DOI、URL、arXiv ID、标题或引用条目</span>
+              <span className="field-label">{standalone ? '已有文献 DOI' : 'DOI、URL、arXiv ID、标题或引用条目'}</span>
               <textarea
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
@@ -240,11 +251,15 @@ export function AddPapersDialog({
               </select>
             </div>
 
+            {!standalone && <label className="supplementary-option" title={paperFetchRequirement}>
+              <input type="checkbox" checked={includeSupplementary} onChange={(event) => setIncludeSupplementary(event.target.checked)} />
+              抓取补充材料
+            </label>}
             {refresh?.batch && refresh.skippedCount > 0 && (
               <p className="form-message">已跳过 {refresh.skippedCount} 篇缺少 DOI 的文献。</p>
             )}
             <Button variant="primary" block disabled={submitting || Boolean(pendingAction) || !input.trim()} onClick={() => void create()}>
-              {submitting ? '正在创建…' : refresh?.batch ? '开始批量刷新' : refresh ? '开始安全刷新' : '开始添加'}
+              {submitting ? '正在创建…' : standalone ? '开始抓取补充材料' : refresh?.batch ? '开始批量刷新' : refresh ? '开始安全刷新' : '开始添加'}
             </Button>
             {message && <div className="form-message status-error" role="alert"><p>操作未完成，请检查后重试。</p><details><summary>错误详情</summary>{message}</details></div>}
             {runs.length > 0 && (
@@ -252,7 +267,7 @@ export function AddPapersDialog({
                 <label className="field run-select">
                   <span className="field-label">任务记录</span>
                   <select value={selectedRun?.id ?? ''} onChange={(event) => { setSelectedRunId(event.target.value); setExpanded(true) }}>
-                    {runs.map((run) => <option value={run.id} key={run.id}>{new Date(run.createdAt).toLocaleString()} · {runLabel[run.state]}</option>)}
+                    {runs.map((run) => <option value={run.id} key={run.id}>{new Date(run.createdAt).toLocaleString()} · {modeLabel[run.mode]} · {runLabel[run.state]}</option>)}
                   </select>
                 </label>
                 {!wide && <Button onClick={() => setExpanded(true)}>查看进度</Button>}
@@ -276,7 +291,7 @@ export function AddPapersDialog({
                     {activeRunStates.includes(selectedRun.state) && (
                       <Button size="sm" disabled={submitting || Boolean(pendingAction) || selectedRun.state === 'cancelling'} onClick={() => void runAction('cancel', selectedRun)}>取消整批</Button>
                     )}
-                    {['interrupted', 'cancelled', 'completed'].includes(selectedRun.state) && selectedRun.items.some((item) => ['failed', 'cancelled', 'not_scheduled', 'action_required'].includes(item.state)) && (
+                    {['interrupted', 'cancelled', 'completed'].includes(selectedRun.state) && selectedRun.items.some((item) => (selectedRun.mode === 'supplementary' && item.state === 'degraded') || ['failed', 'cancelled', 'not_scheduled', 'action_required'].includes(item.state)) && (
                       <Button size="sm" variant="primary" disabled={submitting || Boolean(pendingAction)} onClick={() => void runAction('resume', selectedRun)}>继续未完成项</Button>
                     )}
                   </div>
@@ -300,7 +315,14 @@ export function AddPapersDialog({
                         </strong>
                         <span className="item-state">{stateLabel[item.state]}</span>
                       </div>
-                      <div className="fetch-meta"><span>{stageLabel[item.stage]}</span></div>
+                      <div className="fetch-meta">
+                        <span>{selectedRun.mode === 'supplementary' && item.stage === 'fetching' ? '获取补充材料' : stageLabel[item.stage]}</span>
+                        {item.supplementary && <span>
+                          {supplementaryLabel[item.supplementary.status]}
+                          {item.supplementary.downloaded > 0 && ` · 已下载 ${item.supplementary.downloaded} 个`}
+                          {item.supplementary.missing > 0 && ` · 缺失 ${item.supplementary.missing} 个`}
+                        </span>}
+                      </div>
                       <details><summary>详情</summary>
                       <div className="fetch-meta">
                         {item.state === 'running' && item.stageStartedAt && (
@@ -325,7 +347,10 @@ export function AddPapersDialog({
                         {item.diagnostics.fallbackCodes.length > 0 && <p>降级码：{item.diagnostics.fallbackCodes.join('、')}</p>}
                         {item.diagnostics.warningCodes.length > 0 && <p>警告码：{item.diagnostics.warningCodes.join('、')}</p>}
                         {item.diagnostics.retryAfterSeconds !== null && <p>建议等待：{item.diagnostics.retryAfterSeconds} 秒</p>}
-                        <DiagnosticSummary label="资产" data={item.diagnostics.assetSummary} fields={{ local: '本地', failed: '失败', not_archived: '未归档', remote_only_count: '仅远程', fallback_preview: '预览降级' }} />
+                        <DiagnosticSummary label="资产" data={item.diagnostics.assetSummary} fields={{
+                          local: '本地', full_size: '原图', accepted_preview: '合格预览', fallback_preview: '降级预览',
+                          failed: '失败', not_archived: '未归档', remote_only_count: '仅远程'
+                        }} />
                         <DiagnosticSummary label="内容质量" data={item.diagnostics.semanticLosses} fields={{ table_fallback_count: '表格回退', table_layout_degraded_count: '表格布局降级', table_semantic_loss_count: '表格语义损失', formula_fallback_count: '公式回退', formula_missing_count: '公式缺失' }} />
                       </>}
                       {item.authCommand && <p><code>{item.authCommand}</code></p>}

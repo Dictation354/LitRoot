@@ -1,9 +1,9 @@
 {
   "complete": {
     "schema_version": 3,
-    "tool_version": "8.4.0",
-    "run_id": "1fad5d70-d9f7-4796-a0f5-643adb2c5765",
-    "record_id": "943b61e5-820e-4c22-9cf2-e8f4b5949dde",
+    "tool_version": "8.5.0",
+    "run_id": "eff594b7-4567-47b5-8242-c58c84b4f35f",
+    "record_id": "c0edd7d1-08a5-45ab-a9e8-a413b0c96545",
     "index": 1,
     "attempt": 1,
     "request": {
@@ -33,10 +33,10 @@
         "save_output_copy": false
       }
     },
-    "request_fingerprint": "85f33f015beca36b4686ba9b480ab75ed8946bf81c1a9439386b582fab2b93dd",
+    "request_fingerprint": "b1554a6e63d1fc68d9ad2f7086e44b34776f7d4e26d1f93f304bdcdec814c799",
     "record_status": "completed",
-    "started_at": "2026-12-02T06:10:12.049473Z",
-    "completed_at": "2026-12-02T06:10:12.176510Z",
+    "started_at": "2026-12-13T06:34:02.489298Z",
+    "completed_at": "2026-12-13T06:34:02.585697Z",
     "acceptance": {
       "schema_version": 3,
       "overall": "complete",
@@ -75,6 +75,7 @@
         "requested": true,
         "profile": "body",
         "audited": true,
+        "discovery_status": null,
         "expected": 0,
         "discovered": 0,
         "attempted": 0,
@@ -179,61 +180,63 @@
         "failure_code": null,
         "size": 1210,
         "sha256": "a9a704bc37f7f942f0407aac37994e598bcd697a7784501b6ff119e777d80efa",
-        "mtime": "2026-12-02T06:10:12.176297Z",
-        "completed_at": "2026-12-02T06:10:12.176510Z",
+        "mtime": "2026-12-13T06:34:02.585513Z",
+        "completed_at": "2026-12-13T06:34:02.585697Z",
         "verification_status": "verified"
       },
       {
-        "path": "output/.paper-fetch-results/1fad5d70-d9f7-4796-a0f5-643adb2c5765/1/body.md",
+        "path": "output/.paper-fetch-results/eff594b7-4567-47b5-8242-c58c84b4f35f/1/body.md",
         "kind": "reading_markdown",
         "route": null,
         "failure_code": null,
         "size": 1210,
         "sha256": "a9a704bc37f7f942f0407aac37994e598bcd697a7784501b6ff119e777d80efa",
-        "mtime": "2026-12-02T06:10:12.176897Z",
-        "completed_at": "2026-12-02T06:10:12.176510Z",
+        "mtime": "2026-12-13T06:34:02.586029Z",
+        "completed_at": "2026-12-13T06:34:02.585697Z",
         "verification_status": "verified"
       },
       {
-        "path": "output/.paper-fetch-results/1fad5d70-d9f7-4796-a0f5-643adb2c5765/1/sections.json",
+        "path": "output/.paper-fetch-results/eff594b7-4567-47b5-8242-c58c84b4f35f/1/sections.json",
         "kind": "section_index",
         "route": null,
         "failure_code": null,
         "size": 455,
         "sha256": "4ec00aa8984d11cb0de1d346c073c4b6dfb86a029da30fb1f87a03248e8986b9",
-        "mtime": "2026-12-02T06:10:12.177203Z",
-        "completed_at": "2026-12-02T06:10:12.176510Z",
+        "mtime": "2026-12-13T06:34:02.586354Z",
+        "completed_at": "2026-12-13T06:34:02.585697Z",
         "verification_status": "verified"
       },
       {
-        "path": "output/.paper-fetch-results/1fad5d70-d9f7-4796-a0f5-643adb2c5765/1/images.json",
+        "path": "output/.paper-fetch-results/eff594b7-4567-47b5-8242-c58c84b4f35f/1/images.json",
         "kind": "image_index",
         "route": null,
         "failure_code": null,
         "size": 473,
         "sha256": "8d20ac178298bf18b9b18405772ab3a7154bcf70207a3020f1b71947e47581ba",
-        "mtime": "2026-12-02T06:10:12.177563Z",
-        "completed_at": "2026-12-02T06:10:12.176510Z",
+        "mtime": "2026-12-13T06:34:02.586714Z",
+        "completed_at": "2026-12-13T06:34:02.585697Z",
         "verification_status": "verified"
       },
       {
-        "path": "output/.paper-fetch-results/1fad5d70-d9f7-4796-a0f5-643adb2c5765/1/diagnostics.json",
+        "path": "output/.paper-fetch-results/eff594b7-4567-47b5-8242-c58c84b4f35f/1/diagnostics.json",
         "kind": "diagnostic",
         "route": null,
         "failure_code": null,
-        "size": 1254,
-        "sha256": "a32fbf4843591f0b8fc816c5cc0f5e1d0331bbef8e4346af4a15e5952911e74a",
-        "mtime": "2026-12-02T06:10:12.178228Z",
-        "completed_at": "2026-12-02T06:10:12.176510Z",
+        "size": 1266,
+        "sha256": "321cf2fcbaed658cc0ffcfb2b8663093a3f4380cf82a795b9b795297c429c0f1",
+        "mtime": "2026-12-13T06:34:02.587493Z",
+        "completed_at": "2026-12-13T06:34:02.585697Z",
         "verification_status": "verified"
       }
-    ]
+    ],
+    "resumed_from": null,
+    "reused_from_manifest": null
   },
   "degraded": {
     "schema_version": 3,
-    "tool_version": "8.4.0",
-    "run_id": "71075b1b-e070-434f-ab90-357ec6971bc0",
-    "record_id": "2736b8b6-02a0-44c3-9f4f-667be2d8ffdb",
+    "tool_version": "8.5.0",
+    "run_id": "d37e3f87-81b9-4bb6-ac8a-929fdbe5af94",
+    "record_id": "6c1cf600-3b3c-4805-a2f4-c813b09addf8",
     "index": 1,
     "attempt": 1,
     "request": {
@@ -263,10 +266,10 @@
         "save_output_copy": false
       }
     },
-    "request_fingerprint": "daec0273b7c6ac339d8876b463b54cd0d346188781cd47e1e144b27342c291e4",
+    "request_fingerprint": "1bdfd7a5d8232a374a2639fac3b7892d85c4421e5d13c5a060c9913db2cb56ab",
     "record_status": "completed",
-    "started_at": "2026-12-02T06:10:12.507797Z",
-    "completed_at": "2026-12-02T06:10:12.601630Z",
+    "started_at": "2026-12-13T06:34:02.978517Z",
+    "completed_at": "2026-12-13T06:34:03.073003Z",
     "acceptance": {
       "schema_version": 3,
       "overall": "degraded",
@@ -305,6 +308,7 @@
         "requested": true,
         "profile": "body",
         "audited": true,
+        "discovery_status": null,
         "expected": 0,
         "discovered": 0,
         "attempted": 0,
@@ -413,61 +417,63 @@
         "failure_code": null,
         "size": 1209,
         "sha256": "bb63c6486853e786874d6a73508a90196c8c2670065fa7a9cbecf5e181b6cfc9",
-        "mtime": "2026-12-02T06:10:12.601469Z",
-        "completed_at": "2026-12-02T06:10:12.601630Z",
+        "mtime": "2026-12-13T06:34:03.072808Z",
+        "completed_at": "2026-12-13T06:34:03.073003Z",
         "verification_status": "verified"
       },
       {
-        "path": "output/.paper-fetch-results/71075b1b-e070-434f-ab90-357ec6971bc0/1/body.md",
+        "path": "output/.paper-fetch-results/d37e3f87-81b9-4bb6-ac8a-929fdbe5af94/1/body.md",
         "kind": "reading_markdown",
         "route": null,
         "failure_code": null,
         "size": 1209,
         "sha256": "bb63c6486853e786874d6a73508a90196c8c2670065fa7a9cbecf5e181b6cfc9",
-        "mtime": "2026-12-02T06:10:12.601989Z",
-        "completed_at": "2026-12-02T06:10:12.601630Z",
+        "mtime": "2026-12-13T06:34:03.073342Z",
+        "completed_at": "2026-12-13T06:34:03.073003Z",
         "verification_status": "verified"
       },
       {
-        "path": "output/.paper-fetch-results/71075b1b-e070-434f-ab90-357ec6971bc0/1/sections.json",
+        "path": "output/.paper-fetch-results/d37e3f87-81b9-4bb6-ac8a-929fdbe5af94/1/sections.json",
         "kind": "section_index",
         "route": null,
         "failure_code": null,
         "size": 455,
         "sha256": "aa3f630734b528dcf6f331bfd6f2186df238696dd0f41fedf025cdd02363b80c",
-        "mtime": "2026-12-02T06:10:12.602297Z",
-        "completed_at": "2026-12-02T06:10:12.601630Z",
+        "mtime": "2026-12-13T06:34:03.073642Z",
+        "completed_at": "2026-12-13T06:34:03.073003Z",
         "verification_status": "verified"
       },
       {
-        "path": "output/.paper-fetch-results/71075b1b-e070-434f-ab90-357ec6971bc0/1/images.json",
+        "path": "output/.paper-fetch-results/d37e3f87-81b9-4bb6-ac8a-929fdbe5af94/1/images.json",
         "kind": "image_index",
         "route": null,
         "failure_code": null,
         "size": 473,
         "sha256": "1e8a19cb8056d36e4467fac2f3876ed95290c2841c81ebfc7acc396609a166ff",
-        "mtime": "2026-12-02T06:10:12.602656Z",
-        "completed_at": "2026-12-02T06:10:12.601630Z",
+        "mtime": "2026-12-13T06:34:03.074010Z",
+        "completed_at": "2026-12-13T06:34:03.073003Z",
         "verification_status": "verified"
       },
       {
-        "path": "output/.paper-fetch-results/71075b1b-e070-434f-ab90-357ec6971bc0/1/diagnostics.json",
+        "path": "output/.paper-fetch-results/d37e3f87-81b9-4bb6-ac8a-929fdbe5af94/1/diagnostics.json",
         "kind": "diagnostic",
         "route": null,
         "failure_code": null,
-        "size": 1287,
-        "sha256": "237524ef5dbc953ffd29cf33ef14c07aadad66059152f3562466bb6775a39838",
-        "mtime": "2026-12-02T06:10:12.603285Z",
-        "completed_at": "2026-12-02T06:10:12.601630Z",
+        "size": 1299,
+        "sha256": "900c49c5cbec78ee7495c38c6ec1eb346e9624d2074631a35cc18428333e3b55",
+        "mtime": "2026-12-13T06:34:03.074766Z",
+        "completed_at": "2026-12-13T06:34:03.073003Z",
         "verification_status": "verified"
       }
-    ]
+    ],
+    "resumed_from": null,
+    "reused_from_manifest": null
   },
   "limited": {
     "schema_version": 3,
-    "tool_version": "8.4.0",
-    "run_id": "fca1382c-bc29-4d2d-ae1a-628bb05ec63e",
-    "record_id": "e97aaf04-ac4b-46ef-a19c-f16b70103644",
+    "tool_version": "8.5.0",
+    "run_id": "14c4e5e9-b6d4-4a4f-9b4a-b7a163236607",
+    "record_id": "cfcdc975-7aa7-4bb5-927c-91a8d435e3aa",
     "index": 1,
     "attempt": 1,
     "request": {
@@ -497,10 +503,10 @@
         "save_output_copy": false
       }
     },
-    "request_fingerprint": "905f1c63423cd67ad614737dfe2336e72bcf2906d175f82fbdc376a4210bc010",
+    "request_fingerprint": "93dec3693ded5b7980228123c988d83ad66c79e8f61a47e0525003000982b8a4",
     "record_status": "completed",
-    "started_at": "2026-12-02T06:10:12.936558Z",
-    "completed_at": "2026-12-02T06:10:13.029352Z",
+    "started_at": "2026-12-13T06:34:03.478702Z",
+    "completed_at": "2026-12-13T06:34:03.571634Z",
     "acceptance": {
       "schema_version": 3,
       "overall": "limited",
@@ -539,6 +545,7 @@
         "requested": true,
         "profile": "body",
         "audited": true,
+        "discovery_status": null,
         "expected": 0,
         "discovered": 0,
         "attempted": 0,
@@ -643,61 +650,63 @@
         "failure_code": null,
         "size": 340,
         "sha256": "15697655857437d5aff68255c5e888b31e500678bf57492485f5333af4eb2c0a",
-        "mtime": "2026-12-02T06:10:13.029198Z",
-        "completed_at": "2026-12-02T06:10:13.029352Z",
+        "mtime": "2026-12-13T06:34:03.571456Z",
+        "completed_at": "2026-12-13T06:34:03.571634Z",
         "verification_status": "verified"
       },
       {
-        "path": "output/.paper-fetch-results/fca1382c-bc29-4d2d-ae1a-628bb05ec63e/1/body.md",
+        "path": "output/.paper-fetch-results/14c4e5e9-b6d4-4a4f-9b4a-b7a163236607/1/body.md",
         "kind": "reading_markdown",
         "route": null,
         "failure_code": null,
         "size": 340,
         "sha256": "15697655857437d5aff68255c5e888b31e500678bf57492485f5333af4eb2c0a",
-        "mtime": "2026-12-02T06:10:13.029691Z",
-        "completed_at": "2026-12-02T06:10:13.029352Z",
+        "mtime": "2026-12-13T06:34:03.571959Z",
+        "completed_at": "2026-12-13T06:34:03.571634Z",
         "verification_status": "verified"
       },
       {
-        "path": "output/.paper-fetch-results/fca1382c-bc29-4d2d-ae1a-628bb05ec63e/1/sections.json",
+        "path": "output/.paper-fetch-results/14c4e5e9-b6d4-4a4f-9b4a-b7a163236607/1/sections.json",
         "kind": "section_index",
         "route": null,
         "failure_code": null,
         "size": 185,
         "sha256": "311ac800078856deb70f1afce1a20d1c4869c03ae622838033a6cee6a7e69789",
-        "mtime": "2026-12-02T06:10:13.029969Z",
-        "completed_at": "2026-12-02T06:10:13.029352Z",
+        "mtime": "2026-12-13T06:34:03.572255Z",
+        "completed_at": "2026-12-13T06:34:03.571634Z",
         "verification_status": "verified"
       },
       {
-        "path": "output/.paper-fetch-results/fca1382c-bc29-4d2d-ae1a-628bb05ec63e/1/images.json",
+        "path": "output/.paper-fetch-results/14c4e5e9-b6d4-4a4f-9b4a-b7a163236607/1/images.json",
         "kind": "image_index",
         "route": null,
         "failure_code": null,
         "size": 471,
         "sha256": "2dc6c4f08bede1cc958c93ea4c674cdb4a9073d5e24bdd5bcd946a2d42ea6ec9",
-        "mtime": "2026-12-02T06:10:13.030304Z",
-        "completed_at": "2026-12-02T06:10:13.029352Z",
+        "mtime": "2026-12-13T06:34:03.572660Z",
+        "completed_at": "2026-12-13T06:34:03.571634Z",
         "verification_status": "verified"
       },
       {
-        "path": "output/.paper-fetch-results/fca1382c-bc29-4d2d-ae1a-628bb05ec63e/1/diagnostics.json",
+        "path": "output/.paper-fetch-results/14c4e5e9-b6d4-4a4f-9b4a-b7a163236607/1/diagnostics.json",
         "kind": "diagnostic",
         "route": null,
         "failure_code": null,
-        "size": 1253,
-        "sha256": "f2501a40c2e5eb0ff4f63bab2034652fc4e73c80387d1ee9eb3c3335419728c2",
-        "mtime": "2026-12-02T06:10:13.030951Z",
-        "completed_at": "2026-12-02T06:10:13.029352Z",
+        "size": 1265,
+        "sha256": "792a5db34c05910ba2bb81cc93103b7fa980e601efd171450cd1bb83697b38fa",
+        "mtime": "2026-12-13T06:34:03.573411Z",
+        "completed_at": "2026-12-13T06:34:03.571634Z",
         "verification_status": "verified"
       }
-    ]
+    ],
+    "resumed_from": null,
+    "reused_from_manifest": null
   },
   "failure": {
     "schema_version": 3,
-    "tool_version": "8.4.0",
-    "run_id": "621fb21a-a312-4d4f-8ab0-496b49a26c55",
-    "record_id": "8ce29f1f-6094-45cf-bb54-cdf13e4ab4a4",
+    "tool_version": "8.5.0",
+    "run_id": "b46c07c5-9186-4d1e-907a-cfd2dc43a96e",
+    "record_id": "3bf6906d-a48b-4f2f-989d-994774f1552e",
     "index": 1,
     "attempt": 1,
     "request": {
@@ -727,10 +736,10 @@
         "save_output_copy": false
       }
     },
-    "request_fingerprint": "485f3ec33ee2e44c2cf298ce822a8df5e6d6c1ec5d0a2f76322fd972331cc5fd",
+    "request_fingerprint": "97c7130bdc1f128209b76f961cbd57f045955b66626a1d33cc09bbe0913e8f55",
     "record_status": "failed",
-    "started_at": "2026-12-02T06:10:13.369018Z",
-    "completed_at": "2026-12-02T06:10:13.455609Z",
+    "started_at": "2026-12-13T06:34:03.957551Z",
+    "completed_at": "2026-12-13T06:34:04.042532Z",
     "acceptance": {
       "schema_version": 3,
       "overall": "failed",
@@ -771,6 +780,7 @@
         "requested": true,
         "profile": "body",
         "audited": false,
+        "discovery_status": null,
         "expected": null,
         "discovered": 0,
         "attempted": 0,
@@ -833,23 +843,25 @@
     },
     "output_artifacts": [
       {
-        "path": "output/.paper-fetch-results/621fb21a-a312-4d4f-8ab0-496b49a26c55/1/diagnostics.json",
+        "path": "output/.paper-fetch-results/b46c07c5-9186-4d1e-907a-cfd2dc43a96e/1/diagnostics.json",
         "kind": "diagnostic",
         "route": null,
         "failure_code": null,
         "size": 294,
         "sha256": "19e4524e87af93c5c360a1d91c446c2d50588fff910cf7bae118ff8204a2e458",
-        "mtime": "2026-12-02T06:10:13.456512Z",
-        "completed_at": "2026-12-02T06:10:13.455609Z",
+        "mtime": "2026-12-13T06:34:04.043377Z",
+        "completed_at": "2026-12-13T06:34:04.042532Z",
         "verification_status": "verified"
       }
-    ]
+    ],
+    "resumed_from": null,
+    "reused_from_manifest": null
   },
   "auth": {
     "schema_version": 3,
-    "tool_version": "8.4.0",
-    "run_id": "7b73df48-549f-487d-bed1-b4b70fe13737",
-    "record_id": "98d3b9a2-5f0e-48e2-bd52-31ee6ba8d630",
+    "tool_version": "8.5.0",
+    "run_id": "db139193-6eea-45f6-a2c8-d5ea0d497038",
+    "record_id": "37f635d7-34dd-416d-b856-efbdd71051f0",
     "index": 1,
     "attempt": 1,
     "request": {
@@ -879,10 +891,10 @@
         "save_output_copy": false
       }
     },
-    "request_fingerprint": "babb35fc5f3a8dc0aa1ae4fb5c5245995f1adb65df3526e7a92e9eb0ef1e71e1",
+    "request_fingerprint": "f5cef38bd509c012f3fe0c379f4342762e8d7209d71afb54538e1ccbed08342c",
     "record_status": "failed",
-    "started_at": "2026-12-02T06:10:13.790263Z",
-    "completed_at": "2026-12-02T06:10:13.881548Z",
+    "started_at": "2026-12-13T06:34:04.426139Z",
+    "completed_at": "2026-12-13T06:34:04.511706Z",
     "acceptance": {
       "schema_version": 3,
       "overall": "action_required",
@@ -923,6 +935,7 @@
         "requested": true,
         "profile": "body",
         "audited": false,
+        "discovery_status": null,
         "expected": null,
         "discovered": 0,
         "attempted": 0,
@@ -985,23 +998,25 @@
     },
     "output_artifacts": [
       {
-        "path": "output/.paper-fetch-results/7b73df48-549f-487d-bed1-b4b70fe13737/1/diagnostics.json",
+        "path": "output/.paper-fetch-results/db139193-6eea-45f6-a2c8-d5ea0d497038/1/diagnostics.json",
         "kind": "diagnostic",
         "route": null,
         "failure_code": null,
         "size": 303,
         "sha256": "16102e8d062804ab05ed08213e10f98c86312e45ee0dece0a3585efc10cb93bc",
-        "mtime": "2026-12-02T06:10:13.882463Z",
-        "completed_at": "2026-12-02T06:10:13.881548Z",
+        "mtime": "2026-12-13T06:34:04.512578Z",
+        "completed_at": "2026-12-13T06:34:04.511706Z",
         "verification_status": "verified"
       }
-    ]
+    ],
+    "resumed_from": null,
+    "reused_from_manifest": null
   },
   "gated": {
     "schema_version": 3,
-    "tool_version": "8.4.0",
-    "run_id": "14c08545-f5b3-4d6a-9c5e-4687dce45110",
-    "record_id": "be6eaf7e-2bcc-4750-a53d-8e11b0037937",
+    "tool_version": "8.5.0",
+    "run_id": "a94f5457-3136-497f-9b4d-c5ecf124adfb",
+    "record_id": "15344c99-406c-4801-9db4-0f895abdadc8",
     "index": 1,
     "attempt": 1,
     "request": {
@@ -1031,10 +1046,10 @@
         "save_output_copy": false
       }
     },
-    "request_fingerprint": "4b95be25abd239051d5ac61cbf606bd70c309c9e60513b53314e412040bc4bb6",
+    "request_fingerprint": "262916d15d7046f4b9c3a1d1d83fcaaf56cc39e7a61e4a9394c9f59b2e81c95a",
     "record_status": "aborted",
-    "started_at": "2026-12-02T06:10:14.243598Z",
-    "completed_at": "2026-12-02T06:10:14.341123Z",
+    "started_at": "2026-12-13T06:34:04.903515Z",
+    "completed_at": "2026-12-13T06:34:04.999894Z",
     "acceptance": {
       "schema_version": 3,
       "overall": "failed",
@@ -1075,6 +1090,7 @@
         "requested": true,
         "profile": "body",
         "audited": false,
+        "discovery_status": null,
         "expected": null,
         "discovered": 0,
         "attempted": 0,
@@ -1128,23 +1144,25 @@
     },
     "output_artifacts": [
       {
-        "path": "output/.paper-fetch-results/14c08545-f5b3-4d6a-9c5e-4687dce45110/1/diagnostics.json",
+        "path": "output/.paper-fetch-results/a94f5457-3136-497f-9b4d-c5ecf124adfb/1/diagnostics.json",
         "kind": "diagnostic",
         "route": null,
         "failure_code": null,
         "size": 90,
         "sha256": "169c1cc6c0e5036afbe876a5e9d7e295714d171df2816a5391f3183be07e357d",
-        "mtime": "2026-12-02T06:10:14.342090Z",
-        "completed_at": "2026-12-02T06:10:14.341123Z",
+        "mtime": "2026-12-13T06:34:05.000777Z",
+        "completed_at": "2026-12-13T06:34:04.999894Z",
         "verification_status": "verified"
       }
-    ]
+    ],
+    "resumed_from": null,
+    "reused_from_manifest": null
   },
   "rate1": {
     "schema_version": 3,
-    "tool_version": "8.4.0",
-    "run_id": "aa28b2e8-2629-497f-be3b-8d31d731f77f",
-    "record_id": "59f871b0-7a73-57e2-90c3-8f0fd9402c55",
+    "tool_version": "8.5.0",
+    "run_id": "3f00c45b-70f2-4451-ba47-e3464c4fb995",
+    "record_id": "dedba4fe-ad3a-56f2-9e1d-903dc48d98ae",
     "index": 1,
     "attempt": 1,
     "request": {
@@ -1174,10 +1192,10 @@
         "save_output_copy": false
       }
     },
-    "request_fingerprint": "17e639c3f3cdfe9e372a6bad055c81f03e858756a72fe3a81fd885784ad0bdeb",
+    "request_fingerprint": "198b37eb094a4f961422844a942151c9e75501831d815781cb679976895ffb27",
     "record_status": "failed",
-    "started_at": "2026-12-02T06:10:14.784385Z",
-    "completed_at": "2026-12-02T06:10:14.787611Z",
+    "started_at": "2026-12-13T06:34:05.490630Z",
+    "completed_at": "2026-12-13T06:34:05.490938Z",
     "acceptance": {
       "schema_version": 3,
       "overall": "action_required",
@@ -1218,6 +1236,7 @@
         "requested": true,
         "profile": "body",
         "audited": false,
+        "discovery_status": null,
         "expected": null,
         "discovered": 0,
         "attempted": 0,
@@ -1280,23 +1299,25 @@
     },
     "output_artifacts": [
       {
-        "path": "output/.paper-fetch-results/aa28b2e8-2629-497f-be3b-8d31d731f77f/1/diagnostics.json",
+        "path": "output/.paper-fetch-results/3f00c45b-70f2-4451-ba47-e3464c4fb995/1/diagnostics.json",
         "kind": "diagnostic",
         "route": null,
         "failure_code": null,
         "size": 259,
         "sha256": "0b4937f69460e134ba4c3cf74ab99a676ed86a9d143ae11ad9556fc530c4ceae",
-        "mtime": "2026-12-02T06:10:14.788507Z",
-        "completed_at": "2026-12-02T06:10:14.787611Z",
+        "mtime": "2026-12-13T06:34:05.492388Z",
+        "completed_at": "2026-12-13T06:34:05.490938Z",
         "verification_status": "verified"
       }
-    ]
+    ],
+    "resumed_from": null,
+    "reused_from_manifest": null
   },
   "rate2": {
     "schema_version": 3,
-    "tool_version": "8.4.0",
-    "run_id": "aa28b2e8-2629-497f-be3b-8d31d731f77f",
-    "record_id": "736273c1-664d-58e4-a223-05c85ca32924",
+    "tool_version": "8.5.0",
+    "run_id": "3f00c45b-70f2-4451-ba47-e3464c4fb995",
+    "record_id": "35d58ffe-69a3-55fe-8a65-60e44edc5fa1",
     "index": 2,
     "attempt": 1,
     "request": {
@@ -1326,10 +1347,10 @@
         "save_output_copy": false
       }
     },
-    "request_fingerprint": "c97b94e022d695083690400adcb39f1651a409f26eb2218b4bdd7ff2f304fad0",
+    "request_fingerprint": "9572ff14d921fb8e67337dcdc233dd82e139b85f8b1f42428b672a291da44650",
     "record_status": "aborted",
-    "started_at": "2026-12-02T06:10:14.790304Z",
-    "completed_at": "2026-12-02T06:10:14.790304Z",
+    "started_at": "2026-12-13T06:34:05.495515Z",
+    "completed_at": "2026-12-13T06:34:05.495515Z",
     "acceptance": {
       "schema_version": 3,
       "overall": "action_required",
@@ -1370,6 +1391,7 @@
         "requested": true,
         "profile": "body",
         "audited": false,
+        "discovery_status": null,
         "expected": null,
         "discovered": 0,
         "attempted": 0,
@@ -1424,23 +1446,25 @@
     },
     "output_artifacts": [
       {
-        "path": "output/.paper-fetch-results/aa28b2e8-2629-497f-be3b-8d31d731f77f/2/diagnostics.json",
+        "path": "output/.paper-fetch-results/3f00c45b-70f2-4451-ba47-e3464c4fb995/2/diagnostics.json",
         "kind": "diagnostic",
         "route": null,
         "failure_code": null,
         "size": 172,
         "sha256": "22a92b83ea3874999678a84f5eab2e59878ffbc7d2124049cd20c37d7862da9e",
-        "mtime": "2026-12-02T06:10:14.790588Z",
-        "completed_at": "2026-12-02T06:10:14.790304Z",
+        "mtime": "2026-12-13T06:34:05.495960Z",
+        "completed_at": "2026-12-13T06:34:05.495515Z",
         "verification_status": "verified"
       }
-    ]
+    ],
+    "resumed_from": null,
+    "reused_from_manifest": null
   },
   "rate3": {
     "schema_version": 3,
-    "tool_version": "8.4.0",
-    "run_id": "aa28b2e8-2629-497f-be3b-8d31d731f77f",
-    "record_id": "901ce4d0-a0d3-51cd-bc1e-5bfa650fd2e5",
+    "tool_version": "8.5.0",
+    "run_id": "3f00c45b-70f2-4451-ba47-e3464c4fb995",
+    "record_id": "7e10a065-a05a-5d8c-a5c6-baf36a80977a",
     "index": 3,
     "attempt": 1,
     "request": {
@@ -1470,10 +1494,10 @@
         "save_output_copy": false
       }
     },
-    "request_fingerprint": "13b4cd74b32df82f8a8b0cb2648d7871ccd744b2abf964868e7c3688a67cb923",
+    "request_fingerprint": "3b35c41f6dfaef7a83b49e7df652c171edbdac2d2b254b48ede97c8cb30b2f7d",
     "record_status": "aborted",
-    "started_at": "2026-12-02T06:10:14.791722Z",
-    "completed_at": "2026-12-02T06:10:14.791722Z",
+    "started_at": "2026-12-13T06:34:05.497608Z",
+    "completed_at": "2026-12-13T06:34:05.497608Z",
     "acceptance": {
       "schema_version": 3,
       "overall": "action_required",
@@ -1514,6 +1538,7 @@
         "requested": true,
         "profile": "body",
         "audited": false,
+        "discovery_status": null,
         "expected": null,
         "discovered": 0,
         "attempted": 0,
@@ -1568,16 +1593,18 @@
     },
     "output_artifacts": [
       {
-        "path": "output/.paper-fetch-results/aa28b2e8-2629-497f-be3b-8d31d731f77f/3/diagnostics.json",
+        "path": "output/.paper-fetch-results/3f00c45b-70f2-4451-ba47-e3464c4fb995/3/diagnostics.json",
         "kind": "diagnostic",
         "route": null,
         "failure_code": null,
         "size": 172,
         "sha256": "22a92b83ea3874999678a84f5eab2e59878ffbc7d2124049cd20c37d7862da9e",
-        "mtime": "2026-12-02T06:10:14.791976Z",
-        "completed_at": "2026-12-02T06:10:14.791722Z",
+        "mtime": "2026-12-13T06:34:05.497925Z",
+        "completed_at": "2026-12-13T06:34:05.497608Z",
         "verification_status": "verified"
       }
-    ]
+    ],
+    "resumed_from": null,
+    "reused_from_manifest": null
   }
 }

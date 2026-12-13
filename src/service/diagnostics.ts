@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import type { DependencyReport } from '../shared/contracts.js'
-import { dependencyRepair } from '../shared/dependency-repair.js'
+import { dependencyRepair, minimumPaperFetchVersion } from '../shared/dependency-repair.js'
 import { LitRootError } from './errors.js'
 import { nodeRequirement, supportedNode } from '../shared/node-version.js'
 import { paperFetchCommandFromEnvironment, paperFetchEnvironment, type PaperFetchCommand } from './paper-fetch-command.js'
@@ -41,8 +41,7 @@ function command(paperFetch: PaperFetchCommand, args: string[], timeout = 15_000
   })
 }
 
-const minimumRelease = [8, 4, 2] as const
-export const minimumPaperFetchVersion = minimumRelease.join('.')
+const minimumRelease = minimumPaperFetchVersion.split('.').map(Number)
 
 export function supportedPaperFetchVersion(output: string): boolean {
   const match = /^paper-fetch (0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(output.trim())

@@ -1,6 +1,7 @@
 import { useModalDialog } from './workspace-hooks'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { paperFetchRequirement } from '../../shared/dependency-repair'
 import { DEFAULT_FETCH_CONCURRENCY, FEED_DAY_RANGES } from '../../shared/contracts'
 import type {
   FeedItem,
@@ -102,6 +103,7 @@ export function FeedInbox({
   const [previewing, setPreviewing] = useState(false)
   const [projectId, setProjectId] = useState('')
   const [loading, setLoading] = useState(true)
+  const [includeSupplementary, setIncludeSupplementary] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [days, setDays] = useState<FeedDays>(7)
   const [revision, setRevision] = useState('')
@@ -264,6 +266,7 @@ export function FeedInbox({
       const run = await bridge().fetch.create({
         projectId,
         inputs: chosen.map((item) => item.doi || item.url || item.title),
+        ...(includeSupplementary && { mode: 'all' }),
         concurrency: DEFAULT_FETCH_CONCURRENCY
       })
       if (request !== fetchRequest.current) return
@@ -307,6 +310,10 @@ export function FeedInbox({
             {eligibleProjects.length === 0 && <option value="">无可用项目</option>}
             {eligibleProjects.map((project) => <option value={project.id} key={project.id}>{project.name}</option>)}
           </select>
+          <label className="supplementary-option" title={paperFetchRequirement}>
+            <input type="checkbox" checked={includeSupplementary} onChange={(event) => setIncludeSupplementary(event.target.checked)} />
+            抓取补充材料
+          </label>
           <Button icon="add" disabled={!currentResult || !projectId || selected.length === 0 || submitting} onClick={() => void createFetch(selected)}>
             {submitting ? '正在创建…' : '添加到项目'}
           </Button>

@@ -157,6 +157,7 @@ export class PaperFetchRunner {
       id: runId,
       projectId: this.layout.id,
       state: 'queued',
+      mode: normalizedRequest.mode,
       concurrency: normalizedRequest.concurrency,
       refreshPaperId: normalizedRequest.refreshPaperId ?? null,
       refreshPaperIds: normalizedRequest.refreshPaperIds ?? null,
@@ -175,6 +176,14 @@ export class PaperFetchRunner {
     }
     if (run.refreshPaperIds?.some((paperId) => !this.database.reference(paperId))) {
       throw new LitRootError('invalid_refresh', '批量刷新只支持当前项目中已存在的论文。')
+    }
+    if (run.mode === 'supplementary') {
+      for (const item of run.items) {
+        const paper = this.database.reference(run.refreshPaperIds?.[item.index - 1] ?? run.refreshPaperId!)
+        if (!paper?.doi || doiFromInput(item.query) !== paper.doi) {
+          throw new LitRootError('invalid_supplementary_target', '补抓需要与已有文献匹配的 DOI。')
+        }
+      }
     }
     this.runs.set(run.id, run)
     await this.persist(run)
@@ -239,6 +248,7 @@ export class PaperFetchRunner {
       item.attempt += 1
       item.source = null
       item.provider = null
+      item.supplementary = null
       item.diagnostics = null
       item.authCommand = null
       item.candidates = []
@@ -260,6 +270,7 @@ export class PaperFetchRunner {
   }
 
   private needsRetry(item: FetchRun['items'][number]): boolean {
+    if (item.supplementary && ['complete', 'empty'].includes(item.supplementary.status) && item.state === 'complete') return false
     return !item.outputPath && !item.existingPaperId && item.errorCode !== 'invalid_query_line'
   }
 
@@ -370,7 +381,8 @@ export class PaperFetchRunner {
       '--format', 'markdown',
       '--output-dir', files.temporaryDirectory,
       '--artifact-mode', 'markdown-assets',
-      '--asset-profile', 'body',
+      '--asset-profile', run.mode === 'body' ? 'body' : 'all',
+      ...(run.mode === 'supplementary' ? ['--target', 'supplementary'] : []),
       '--include-refs', 'all',
       '--max-tokens', 'full_text'
     ]

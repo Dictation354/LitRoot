@@ -27,6 +27,7 @@ export interface IndexedPaperInput {
   filePath: string
   fingerprint: string
   rawMarkdown: string
+  supplementaryFiles?: string[]
   parsed: ParsedPaperMarkdown
   overrides: MetadataOverrides
   addedAt: string | null
@@ -313,7 +314,7 @@ export class ProjectDatabase {
         input.rawMarkdown,
         input.parsed.readingBody ?? input.parsed.body,
         input.parsed.searchableBody,
-        JSON.stringify({ ...input.parsed.metadata, verifiedUrl: input.parsed.verifiedUrl }),
+        JSON.stringify({ ...input.parsed.metadata, verifiedUrl: input.parsed.verifiedUrl, supplementaryFiles: input.supplementaryFiles }),
         JSON.stringify(input.overrides),
         effective.title,
         JSON.stringify(effective.authors),
@@ -422,11 +423,13 @@ export class ProjectDatabase {
   get(paperId: string): PaperDetail | null {
     const row = this.database.prepare('SELECT *, NULL AS search_snippet FROM papers WHERE id = ?').get(paperId) as Row | undefined
     if (!row) return null
+    const { supplementaryFiles = [], ...fetchedMetadata } = json<PaperMetadata & { supplementaryFiles?: string[] }>(
+      row.fetched_metadata_json, { title: '', authors: [], journal: '', year: null, doi: '', url: '', abstract: '', keywords: [] }
+    )
     return {
       ...listItem(row),
-      fetchedMetadata: json<PaperMetadata>(row.fetched_metadata_json, {
-        title: '', authors: [], journal: '', year: null, doi: '', url: '', abstract: '', keywords: []
-      }),
+      supplementaryFiles,
+      fetchedMetadata,
       overrides: json<MetadataOverrides>(row.overrides_json, {}),
       markdown: asString(row.body_markdown),
       markdownRevision: sha256(asString(row.raw_markdown)),

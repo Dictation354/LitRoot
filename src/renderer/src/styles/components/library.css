@@ -220,6 +220,10 @@
 
   /* Floating bulk-action bar for multi-selection. */
   .selection-bar {
+    width: max-content;
+    max-width: calc(100% - 24px);
+    flex-wrap: wrap;
+    justify-content: center;
     position: absolute;
     z-index: 9;
     left: 50%;

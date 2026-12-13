@@ -8,7 +8,7 @@ import { ServiceEventBus } from '../../src/service/events.js'
 import { initializeProject } from '../../src/service/project-layout.js'
 import { waitFor } from '../helpers.js'
 
-const fixtures = fileURLToPath(new URL('../fixtures/paper-fetch-8.4.0/', import.meta.url))
+const fixtures = fileURLToPath(new URL('../fixtures/paper-fetch-8.5.0/', import.meta.url))
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'litroot-contract-'))
   const command = { executable: process.execPath, prefixArgs: [join(fixtures, 'replay.mjs')] }
@@ -17,7 +17,7 @@ async function fixture() {
   return { project, root, command }
 }
 
-describe('paper-fetch 8.4.0 captured records', () => {
+describe('paper-fetch 8.5.0 captured records', () => {
   it.each(['complete', 'degraded', 'limited', 'failure', 'auth', 'gated'])(
     'accepts %s with upstream diagnostics', async (scenario) => {
       const { project, root, command } = await fixture()

@@ -72,10 +72,12 @@ function facade(transport: LitRootTransportBridge): LitRootBridge {
       updateMetadata: (request) => value(transport.papers.updateMetadata(request)),
       markOpened: (projectId, paperId) => value(transport.papers.markOpened(projectId, paperId)),
       openWindow: (projectId, paperId) => complete(transport.papers.openWindow(projectId, paperId)),
+      revealSupplementary: (projectId, paperId, filename) =>
+        complete(transport.papers.revealSupplementary(projectId, paperId, filename)),
       reveal: (projectId, paperId) => complete(transport.papers.reveal(projectId, paperId)),
       delete: (request) => value(transport.papers.delete(request)),
-      export: (projectId, paperIds, includeImages) => value(
-        transport.papers.export(projectId, paperIds, includeImages)
+      export: (projectId, paperIds, includeImages, includeSupplementary) => value(
+        transport.papers.export(projectId, paperIds, includeImages, includeSupplementary)
       ),
       copyImage: (projectId, paperId, source, png) => complete(
         png ? transport.papers.copyImage(projectId, paperId, source, png) : transport.papers.copyImage(projectId, paperId, source)

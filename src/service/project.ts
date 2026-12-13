@@ -1,6 +1,7 @@
-import { constants } from 'node:fs'
-import { copyFile, lstat, mkdir, readFile, rmdir, unlink } from 'node:fs/promises'
-import { dirname, relative, resolve } from 'node:path'
+import { companion, localLink, numbered, removeFiles, supplementaryLinks, unsharedImages, verifiedSupplementary } from './archive-files.js'
+import { rewriteMarkdownImages } from './markdown-images.js'
+import { lstat, mkdir, readFile, unlink } from 'node:fs/promises'
+import { basename, dirname, relative, resolve } from 'node:path'
 import type {
   MetadataUpdateRequest,
   NoteKind,
@@ -27,14 +28,15 @@ import { ProjectWatcher } from './watcher.js'
 import { PaperFetchRunner } from './fetch-runner.js'
 import { readPaperAsset, validatedImageFileInside, type AssetPayload } from './assets.js'
 import { candidateAssetPath } from './paper-markdown.js'
-import { fetchedMetadataPath } from './fetched-metadata.js'
-import { canonicalDirectory, canonicalFileInside, isPathInside, portableRelativePath } from './safe-fs.js'
+import { fetchedMetadataPath, readFetchedMetadata } from './fetched-metadata.js'
+import { atomicCopyFile, atomicWriteFile, canonicalDirectory, canonicalFileInside, isPathInside, portableRelativePath } from './safe-fs.js'
 import type { PaperFetchCommand } from './paper-fetch-command.js'
 
 interface ExportEntry {
   relativePath: string
   sourcePath: string
-  kind: 'paper' | 'image'
+  kind: 'papers' | 'images' | 'supplementary'
+  content?: string
 }
 
 async function pathKind(path: string): Promise<'missing' | 'file' | 'directory' | 'unsafe'> {
@@ -170,10 +172,16 @@ export class LitRootProject {
           if (file !== paper.filePath || !isPathInside(this.layout.papers, file)) {
             throw new LitRootError('invalid_paper_path', '正文文件不存在或路径不安全。')
           }
-          const cleanup = await this.collectPaperArtifacts(paper)
+          const stored = await readFetchedMetadata(this.layout.metadata, paper.relativePath)
+          const cleanup = await unsharedImages(this.layout.papers, this.database, paperId, file, stored?.assets ?? [])
+          for (const entry of stored?.supplementary ?? []) {
+            const path = await verifiedSupplementary(this.layout.papers, file, entry)
+            if (path) cleanup.add(path)
+          }
           await unlink(file)
           deleted.push(paperId)
-          await this.removePaperArtifacts(cleanup)
+          await removeFiles(this.layout.papers, cleanup)
+          await unlink(fetchedMetadataPath(this.layout.metadata, paper.relativePath)).catch(() => undefined)
         } catch (error) {
           failures.push({ paperId, message: error instanceof Error ? error.message : String(error) })
         }
@@ -184,66 +192,19 @@ export class LitRootProject {
     })
   }
 
-  /**
-   * 收集随文献一并删除的附属文件：正文引用的本地配图、抓取归档的配图和抓取元数据。
-   * 用户元数据覆盖与笔记按文献 ID 存放，不在此列。
-   * 仍被其他文献引用的图片会被排除。
-   */
-  private async collectPaperArtifacts(
-    paper: NonNullable<ReturnType<ProjectDatabase['reference']>>
-  ): Promise<{ assets: string[]; sidecar: string }> {
-    const sidecar = fetchedMetadataPath(this.layout.metadata, paper.relativePath)
-    const sources = new Set(paper.assetPaths)
-    try {
-      const stored = JSON.parse(await readFile(sidecar, 'utf8')) as { assets?: Array<{ archived?: unknown }> }
-      for (const entry of stored.assets ?? []) {
-        if (typeof entry.archived === 'string') sources.add(entry.archived)
-      }
-    } catch {
-      // 没有抓取元数据，或元数据不可读：只处理正文引用的图片。
-    }
-    const shared = new Set<string>()
-    for (const other of this.database.references()) {
-      if (other.id === paper.id) continue
-      for (const source of other.assetPaths) {
-        const candidate = candidateAssetPath(other.filePath, source)
-        if (candidate) shared.add(candidate)
-      }
-    }
-    const assets: string[] = []
-    for (const source of sources) {
-      const candidate = candidateAssetPath(paper.filePath, source)
-      if (!candidate || !isPathInside(this.layout.papers, candidate) || shared.has(candidate)) continue
-      const image = await validatedImageFileInside(this.layout.papers, candidate)
-      if (image && image === candidate) assets.push(image)
-    }
-    return { assets, sidecar }
-  }
-
-  private async removePaperArtifacts(artifacts: { assets: string[]; sidecar: string }): Promise<void> {
-    const directories = new Set<string>()
-    for (const asset of artifacts.assets) {
-      await unlink(asset).catch(() => undefined)
-      directories.add(dirname(asset))
-    }
-    await unlink(artifacts.sidecar).catch(() => undefined)
-    // 自深到浅清理因此变空的目录，止于 papers 根目录。
-    for (const start of directories) {
-      let current = start
-      while (current !== this.layout.papers && isPathInside(this.layout.papers, current)) {
-        try {
-          await rmdir(current)
-        } catch {
-          break
-        }
-        current = dirname(current)
-      }
-    }
+  async supplementaryPath(paperId: string, filename: string): Promise<string> {
+    const paper = this.database.reference(paperId)
+    if (!paper) throw new LitRootError('paper_not_found', '论文不存在。', 404)
+    const stored = await readFetchedMetadata(this.layout.metadata, paper.relativePath)
+    const entry = stored?.supplementary.find((file) => basename(file.path) === filename)
+    const path = entry && stored?.revision === this.database.indexedRevision(paper.relativePath) &&
+      await verifiedSupplementary(this.layout.papers, paper.filePath, entry)
+    if (!path) throw new LitRootError('supplementary_not_found', '补充材料未登记、已变更或路径不安全。', 404)
+    return portableRelativePath(relative(this.layout.root, path))
   }
 
   async planExport(request: PaperExportRequest): Promise<PaperExportPlan> {
-    const destination = await canonicalDirectory(request.destination)
-    const entries = await this.exportEntries(request.paperIds, request.includeImages)
+    const { destination, entries } = await this.exportEntries(request)
     const conflicts: string[] = []
     for (const entry of entries) {
       const target = resolve(destination, entry.relativePath)
@@ -254,8 +215,7 @@ export class LitRootProject {
   }
 
   async exportPapers(request: PaperExportExecuteRequest): Promise<PaperExportResult> {
-    const destination = await canonicalDirectory(request.destination)
-    const entries = await this.exportEntries(request.paperIds, request.includeImages)
+    const { destination, entries } = await this.exportEntries(request)
     const approved = new Set(request.approvedConflicts)
     for (const entry of entries) {
       const target = resolve(destination, entry.relativePath)
@@ -265,19 +225,17 @@ export class LitRootProject {
       }
     }
 
-    const result: PaperExportResult = { papers: 0, images: 0, files: 0, failures: [] }
+    const result: PaperExportResult = { papers: 0, images: 0, supplementary: 0, files: 0, failures: [] }
     for (const entry of entries) {
       const target = resolve(destination, entry.relativePath)
       try {
         await mkdir(dirname(target), { recursive: true })
         await validateExportTarget(destination, target)
-        await copyFile(
-          entry.sourcePath,
-          target,
-          approved.has(entry.relativePath) ? 0 : constants.COPYFILE_EXCL
-        )
+        const overwrite = approved.has(entry.relativePath)
+        if (entry.content !== undefined) await atomicWriteFile(target, entry.content, overwrite)
+        else await atomicCopyFile(entry.sourcePath, target, overwrite)
         result.files += 1
-        result[entry.kind === 'paper' ? 'papers' : 'images'] += 1
+        result[entry.kind] += 1
       } catch (error) {
         result.failures.push({
           relativePath: entry.relativePath,
@@ -288,30 +246,65 @@ export class LitRootProject {
     return result
   }
 
-  private async exportEntries(paperIds: string[], includeImages: boolean): Promise<ExportEntry[]> {
+  private async exportEntries(request: PaperExportRequest) {
+    const destination = await canonicalDirectory(request.destination)
+    if (destination === this.layout.root || isPathInside(this.layout.papers, destination)) {
+      throw new LitRootError('invalid_export_path', '导出目标不能覆盖当前项目的论文。')
+    }
     const entries = new Map<string, ExportEntry>()
-    for (const paperId of paperIds) {
+    const allocate = (directory: string, name: string): string => {
+      let path = `${directory}/${name}`
+      for (let n = 2; entries.has(path); n++) path = `${directory}/${numbered(name, n)}`
+      return path
+    }
+    for (const paperId of new Set(request.paperIds)) {
       const paper = this.database.reference(paperId)
       if (!paper) throw new LitRootError('paper_not_found', '论文不存在。', 404)
-      const markdown = await canonicalFileInside(this.layout.root, paper.filePath)
-      if (!markdown) throw new LitRootError('invalid_paper_path', '论文文件不存在或越出项目边界。')
-      const paperRelative = portableRelativePath(relative(this.layout.root, paper.filePath))
-      if (!paperRelative || paperRelative.startsWith('../')) {
-        throw new LitRootError('invalid_paper_path', '论文文件越出项目边界。')
+      const markdown = await canonicalFileInside(this.layout.papers, paper.filePath)
+      if (markdown !== paper.filePath) throw new LitRootError('invalid_paper_path', '论文文件不存在或越出项目边界。')
+      const stored = await readFetchedMetadata(this.layout.metadata, paper.relativePath)
+      const filename = basename(markdown)
+      const paperRelative = allocate('papers', stored ? filename.replace(/^[a-f0-9]{24}-/, '') : filename)
+      const replacements = new Map<string, string>()
+      const images = new Map<string, string>()
+      if (request.includeImages || request.includeSupplementary) {
+        const directory = companion(paperRelative, 'assets')
+        for (const source of paper.assetPaths) {
+          const candidate = candidateAssetPath(markdown, source)
+          if (!candidate) continue
+          const image = await validatedImageFileInside(this.layout.papers, candidate)
+          if (!image) continue
+          let path = images.get(image)
+          if (!path) {
+            const original = stored?.assets.find((entry) => entry.archived === source)?.source
+            const originalPath = original && candidateAssetPath(markdown, original, true)
+            path = allocate(`papers/${directory}`, basename(originalPath || image))
+            entries.set(path, { relativePath: path, sourcePath: image, kind: 'images' })
+            images.set(image, path)
+          }
+          const link = localLink(directory, basename(path))
+          if (link !== source) replacements.set(source, link)
+        }
       }
-      entries.set(paperRelative, { relativePath: paperRelative, sourcePath: markdown, kind: 'paper' })
-      if (!includeImages) continue
-      for (const source of paper.assetPaths) {
-        const candidate = candidateAssetPath(paper.filePath, source)
-        if (!candidate) continue
-        const image = await validatedImageFileInside(this.layout.root, candidate)
-        if (!image) continue
-        const imageRelative = portableRelativePath(relative(this.layout.root, candidate))
-        if (!imageRelative || imageRelative.startsWith('../')) continue
-        entries.set(imageRelative, { relativePath: imageRelative, sourcePath: image, kind: 'image' })
+      const names: string[] = []
+      if (request.includeSupplementary) {
+        const directory = companion(paperRelative, 'supplementary')
+        for (const file of stored?.supplementary ?? []) {
+          const sourcePath = await verifiedSupplementary(this.layout.papers, markdown, file)
+          if (!sourcePath) throw new LitRootError('invalid_supplementary', `补充材料校验失败：${file.path}`)
+          const path = allocate(`papers/${directory}`, basename(sourcePath))
+          names.push(basename(path))
+          entries.set(path, { relativePath: path, sourcePath, kind: 'supplementary' })
+        }
       }
+      const raw = await readFile(markdown, 'utf8')
+      const content = supplementaryLinks(rewriteMarkdownImages(raw, replacements), paperRelative, names)
+      entries.set(paperRelative, { relativePath: paperRelative, sourcePath: markdown, kind: 'papers', content })
     }
-    return [...entries.values()].sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+    return {
+      destination,
+      entries: [...entries.values()].sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+    }
   }
 
   async updateMetadata(request: MetadataUpdateRequest): Promise<PaperDetail> {

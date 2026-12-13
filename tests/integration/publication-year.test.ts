@@ -10,9 +10,9 @@ import { initializeProject } from '../../src/service/project-layout.js'
 import { LitRootProject } from '../../src/service/project.js'
 import { writePaper } from '../helpers.js'
 
-const goldenUrl = new URL('../fixtures/paper-fetch-8.4.0/extracted.md', import.meta.url)
+const goldenUrl = new URL('../fixtures/paper-fetch-8.5.0/extracted.md', import.meta.url)
 
-describe('paper-fetch 8.4.0 publication years', () => {
+describe('paper-fetch 8.5.0 publication years', () => {
   it('imports the real golden into the SQLite year column, FTS and library filters', async () => {
     const sandbox = await mkdtemp(join(tmpdir(), 'litroot-year-'))
     let project: LitRootProject | undefined

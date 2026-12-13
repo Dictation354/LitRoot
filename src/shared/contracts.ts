@@ -126,6 +126,7 @@ export const paperDetailSchema = paperListItemSchema.extend({
   overrides: metadataOverridesSchema,
   markdown: z.string(),
   markdownRevision: z.string(),
+  supplementaryFiles: z.array(z.string()).default([]),
   assetPaths: z.array(z.string())
 })
 export type PaperDetail = z.infer<typeof paperDetailSchema>
@@ -194,9 +195,10 @@ export const paperExportRequestSchema = z.object({
   projectId: z.string(),
   paperIds: z.array(z.string()).min(1).max(50),
   destination: z.string().min(1).max(8_000),
-  includeImages: z.boolean()
+  includeImages: z.boolean(),
+  includeSupplementary: z.boolean().default(false)
 })
-export type PaperExportRequest = z.infer<typeof paperExportRequestSchema>
+export type PaperExportRequest = z.input<typeof paperExportRequestSchema>
 
 export const paperExportPlanSchema = z.object({
   files: z.array(z.string()),
@@ -207,11 +209,12 @@ export type PaperExportPlan = z.infer<typeof paperExportPlanSchema>
 export const paperExportExecuteRequestSchema = paperExportRequestSchema.extend({
   approvedConflicts: z.array(z.string()).max(10_000)
 })
-export type PaperExportExecuteRequest = z.infer<typeof paperExportExecuteRequestSchema>
+export type PaperExportExecuteRequest = z.input<typeof paperExportExecuteRequestSchema>
 
 export const paperExportResultSchema = z.object({
   papers: z.number().int().nonnegative(),
   images: z.number().int().nonnegative(),
+  supplementary: z.number().int().nonnegative(),
   files: z.number().int().nonnegative(),
   failures: z.array(z.object({ relativePath: z.string(), message: z.string() }))
 })
@@ -318,11 +321,20 @@ export const fetchDiagnosticsSchema = z.object({
 })
 export type FetchDiagnostics = z.infer<typeof fetchDiagnosticsSchema>
 
+const fetchModeSchema = z.enum(['body', 'all', 'supplementary']).default('body')
+export const supplementaryResultSchema = z.object({
+  status: z.enum(['complete', 'partial', 'empty', 'incomplete', 'failed']),
+  downloaded: z.number().int().nonnegative(),
+  missing: z.number().int().nonnegative()
+})
+export type SupplementaryResult = z.infer<typeof supplementaryResultSchema>
+
 export const fetchItemSchema = z.object({
   index: z.number().int().positive(),
   query: z.string(),
   stage: fetchItemStageSchema,
   stageStartedAt: z.iso.datetime().nullable().default(null),
+  supplementary: supplementaryResultSchema.nullable().default(null),
   assetProgress: fetchAssetProgressSchema.nullable().default(null),
   state: fetchItemStateSchema,
   attempt: z.number().int().positive(),
@@ -364,6 +376,7 @@ export const fetchRunSchema = z.object({
   id: z.string(),
   projectId: z.string(),
   state: fetchRunStateSchema,
+  mode: fetchModeSchema,
   concurrency: fetchConcurrencySchema,
   refreshPaperId: z.string().nullable(),
   refreshPaperIds: z.array(z.string()).min(1).nullable().default(null),
@@ -382,10 +395,14 @@ export type FetchRun = z.infer<typeof fetchRunSchema>
 export const createFetchRunRequestSchema = z.object({
   projectId: z.string(),
   inputs: z.array(z.string().refine((line) => !queryLineBreak.test(line) && !line.includes('\0'))).min(1),
+  mode: fetchModeSchema,
   concurrency: fetchConcurrencySchema.default(DEFAULT_FETCH_CONCURRENCY),
   refreshPaperId: z.string().optional(),
   refreshPaperIds: z.array(z.string()).min(1).optional()
 }).superRefine((request, context) => {
+  if (request.mode === 'supplementary' && !request.refreshPaperId && !request.refreshPaperIds) {
+    context.addIssue({ code: 'custom', message: '补抓需要指定已有文献。', path: ['refreshPaperIds'] })
+  }
   if (request.refreshPaperId && request.refreshPaperIds) {
     context.addIssue({
       code: 'custom',
@@ -592,9 +609,10 @@ export interface LitRootBridge {
     updateMetadata(request: MetadataUpdateRequest): Promise<PaperDetail>
     markOpened(projectId: string, paperId: string): Promise<string>
     openWindow(projectId: string, paperId: string): Promise<void>
+    revealSupplementary(projectId: string, paperId: string, filename: string): Promise<void>
     reveal(projectId: string, paperId: string): Promise<void>
     delete(request: PaperDeleteRequest): Promise<PaperDeleteResult>
-    export(projectId: string, paperIds: string[], includeImages: boolean): Promise<PaperExportResult | null>
+    export(projectId: string, paperIds: string[], includeImages: boolean, includeSupplementary?: boolean): Promise<PaperExportResult | null>
     copyImage(projectId: string, paperId: string, source: string, png?: Uint8Array): Promise<void>
     openImage(projectId: string, paperId: string, source: string): Promise<void>
     assetUrl(projectId: string, paperId: string, source: string): string
@@ -667,6 +685,7 @@ export const IPC = {
   papersMarkOpened: 'litroot:papers:mark-opened',
   papersOpenWindow: 'litroot:papers:open-window',
   papersReveal: 'litroot:papers:reveal',
+  papersRevealSupplementary: 'litroot:papers:reveal-supplementary',
   papersDelete: 'litroot:papers:delete',
   papersExport: 'litroot:papers:export',
   papersCopyImage: 'litroot:papers:copy-image',

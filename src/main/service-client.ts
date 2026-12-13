@@ -128,6 +128,13 @@ export class LitRootServiceClient {
     )
   }
 
+  supplementaryPath(projectId: string, paperId: string, filename: string) {
+    return this.request(
+      `/projects/${encodeURIComponent(projectId)}/papers/${encodeURIComponent(paperId)}/supplementary?filename=${encodeURIComponent(filename)}`,
+      z.object({ relativePath: z.string() })
+    )
+  }
+
   markPaperOpened(projectId: string, paperId: string): Promise<string> {
     return this.request<{ openedAt: string }>(
       `/projects/${encodeURIComponent(projectId)}/papers/${encodeURIComponent(paperId)}/opened`,
@@ -175,9 +182,9 @@ export class LitRootServiceClient {
   }
 
   createFetch(request: CreateFetchRunRequest): Promise<FetchRun> {
-    const { concurrency, refreshPaperId, refreshPaperIds, inputs } = request
+    const { mode, concurrency, refreshPaperId, refreshPaperIds, inputs } = request
     function* lines(): Generator<Buffer> {
-      yield Buffer.from(`${JSON.stringify({ concurrency, refreshPaperId, refreshBatch: Boolean(refreshPaperIds) })}\n`)
+      yield Buffer.from(`${JSON.stringify({ mode, concurrency, refreshPaperId, refreshBatch: Boolean(refreshPaperIds) })}\n`)
       for (const [index, input] of inputs.entries()) {
         yield Buffer.from(`${JSON.stringify({ input, refreshPaperId: refreshPaperIds?.[index] })}\n`)
       }

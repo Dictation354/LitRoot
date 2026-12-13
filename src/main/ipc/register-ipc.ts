@@ -132,14 +132,21 @@ export function registerIpc(
     const path = await controller.paperHostPath(identifier.parse(projectId), identifier.parse(paperId))
     shell.showItemInFolder(path)
   }))
+  ipcMain.handle(IPC.papersRevealSupplementary, trusted(async (_event, projectId, paperId, filename) => {
+    const path = await controller.paperHostPath(
+      identifier.parse(projectId), identifier.parse(paperId), z.string().min(1).max(255).parse(filename)
+    )
+    shell.showItemInFolder(path)
+  }))
   ipcMain.handle(IPC.papersDelete, trusted((_event, request) =>
     controller.deletePapers(paperDeleteRequestSchema.parse(request))))
-  ipcMain.handle(IPC.papersExport, trusted((_event, projectId, paperIds, includeImages) =>
+  ipcMain.handle(IPC.papersExport, trusted((_event, projectId, paperIds, includeImages, includeSupplementary) =>
     controller.exportPapers(
       BrowserWindow.fromWebContents(_event.sender)!,
       identifier.parse(projectId),
       z.array(identifier).min(1).max(50).parse(paperIds),
-      z.boolean().parse(includeImages)
+      z.boolean().parse(includeImages),
+      z.boolean().default(false).parse(includeSupplementary)
     )))
   ipcMain.handle(IPC.papersCopyImage, trusted(async (_event, projectValue, paperValue, sourceValue, png) => {
     const projectId = identifier.parse(projectValue)

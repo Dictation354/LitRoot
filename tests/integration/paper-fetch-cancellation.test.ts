@@ -10,7 +10,7 @@ import { initializeProject } from '../../src/service/project-layout.js'
 import { waitFor } from '../helpers.js'
 
 const python = process.env.LITROOT_PAPER_FETCH_PYTHON
-const source = process.env.LITROOT_PAPER_FETCH_842_SOURCE
+const source = process.env.LITROOT_PAPER_FETCH_850_SOURCE
 const adapter = fileURLToPath(new URL('../fixtures/paper-fetch-offline.py', import.meta.url))
 const fixtures: Array<{ project: LitRootProject; root: string }> = []
 
@@ -40,13 +40,12 @@ async function jsonLines<T>(path: string): Promise<T[]> {
   return raw.split('\n').filter(Boolean).map((line) => JSON.parse(line) as T)
 }
 
-async function fixture(commitGate = false) {
-  const root = await mkdtemp(join(tmpdir(), 'litroot-pf842-'))
+async function fixture(commitGate = '') {
+  const root = await mkdtemp(join(tmpdir(), 'litroot-pf850-'))
   const project = new LitRootProject(await initializeProject(root), new ServiceEventBus(), {
     executable: python!, prefixArgs: [adapter],
     envDefaults: {
-      LITROOT_PAPER_FETCH_842_SOURCE: source!, LITROOT_CONTRACT_ROOT: root,
-      LITROOT_CONTRACT_COMMIT_GATE: commitGate ? '1' : '0'
+      LITROOT_CONTRACT_ROOT: root, LITROOT_CONTRACT_COMMIT_GATE: commitGate
     }
   })
   fixtures.push({ project, root })
@@ -77,7 +76,7 @@ async function verifyRecords(project: LitRootProject, root: string, id: string) 
     expect(events.slice(events.indexOf(event) + 1).filter((later) => later.index === event.index && later.type !== 'cancel_response')).toEqual([])
   }
   for (const record of records) {
-    expect(record.tool_version).toBe('8.4.2')
+    expect(record.tool_version).toBe('8.5.0')
     for (const artifact of record.output_artifacts) {
       expect(artifact.path.startsWith(join(project.layout.temporary, id))).toBe(true)
       expect(createHash('sha256').update(await readFile(artifact.path)).digest('hex')).toBe(artifact.sha256)
@@ -97,7 +96,7 @@ afterEach(async () => {
   }
 })
 
-describe.skipIf(!(python && source))('8.4.2 real offline CLI and LitRoot archival', () => {
+describe.skipIf(!(python && source))('8.5.0 real offline CLI and LitRoot archival', () => {
   it('fans out DOI spellings and a resolved title while archiving only one paper', async () => {
     const { project, root } = await fixture()
     const inputs = ['10.5555/shared', 'https://doi.org/10.5555/SHARED', 'Synthetic shared title']
@@ -154,8 +153,8 @@ describe.skipIf(!(python && source))('8.4.2 real offline CLI and LitRoot archiva
     expect(events.filter((event) => event.type === 'terminal').map((event) => event.index)).toEqual([2, 1])
   })
 
-  it('lets cancellation win after staging writes but before the batch terminal lock', async () => {
-    const { project, root } = await fixture(true)
+  it('lets cancellation win before batch delivery starts', async () => {
+    const { project, root } = await fixture('before-delivery')
     const created = await project.fetch.create({ projectId: project.layout.id, inputs: ['10.5555/shared', '10.5555/shared'] })
     await waitFor(async () => access(join(root, 'before-terminal')).then(() => true, () => false))
     const staging = join(project.layout.temporary, created.id)
@@ -184,21 +183,23 @@ describe.skipIf(!(python && source))('8.4.2 real offline CLI and LitRoot archiva
     await verifyRecords(project, root, run.id)
   })
 
-  it('keeps a single completion that holds the terminal lock when cancellation arrives', async () => {
-    const { project, root } = await fixture(true)
+  it('defers item cancellation during single delivery until the terminal event', async () => {
+    const { project, root } = await fixture('during-delivery')
     const created = await project.fetch.create({ projectId: project.layout.id, inputs: ['10.5555/shared'] })
     await waitFor(async () => access(join(root, 'before-terminal')).then(() => true, () => false))
-    // The real single CLI holds the completion lock while writing this manifest.
     const manifest = join(project.layout.runs, `${created.id}.paper-fetch.json`)
     expect(JSON.parse(await readFile(manifest, 'utf8')).record_status).toBe('completed')
-    await project.fetch.cancel(created.id)
-    await waitFor(async () => (await jsonLines(join(root, 'received-controls.jsonl'))).length === 1)
+    await project.fetch.cancelItem(created.id, 1)
+    await waitFor(async () => (await jsonLines(join(root, 'controls.jsonl'))).length === 1)
     await writeFile(join(root, 'release-terminal'), '')
     const run = await finish(project, created.id)
     expect(run.items[0]!.state).toBe('complete')
     expect(project.summary().paperCount).toBe(1)
-    const { records } = await verifyRecords(project, root, run.id)
+    const { records, events } = await verifyRecords(project, root, run.id)
     expect(records[0]!.record_status).toBe('completed')
+    expect(events.slice(-2)).toMatchObject([
+      { type: 'terminal', index: 1 }, { type: 'cancel_response', index: 1, status: 'already_finished' }
+    ])
   })
 
   it('archives single-manifest Markdown and its local image without moving staging evidence', async () => {
@@ -207,11 +208,20 @@ describe.skipIf(!(python && source))('8.4.2 real offline CLI and LitRoot archiva
     const run = await finish(project, created.id)
     expect(run.items[0]!.state, JSON.stringify(run.items[0])).toBe('complete')
     const { records } = await verifyRecords(project, root, run.id)
-    const artifact = records[0]!.output_artifacts.find((value) => value.kind.includes('markdown'))!
+    expect(run.items[0]!.diagnostics?.assetSummary).toMatchObject({
+      local: 1, full_size: 1, accepted_preview: 0, fallback_preview: 0
+    })
+    const artifact = records[0]!.output_artifacts.find((value) => value.kind === 'primary_markdown')!
     const raw = await readFile(artifact.path, 'utf8')
-    expect(await readFile(run.items[0]!.outputPath!, 'utf8')).toBe(raw)
-    expect(raw).toContain('assets/figure.png')
-    expect(await readFile(join(project.layout.papers, 'assets/figure.png'))).toEqual(await readFile(join(project.layout.temporary, run.id, 'assets/figure.png')))
-    expect((await readdir(join(project.layout.temporary, run.id))).some((name) => name.endsWith('.part'))).toBe(false)
+    const staging = join(project.layout.temporary, run.id)
+    const stagedImage = `.paper-fetch-results/${run.engineRunId}/1/assets/figure.png`
+    expect(raw).toContain(stagedImage)
+    const archived = await readFile(run.items[0]!.outputPath!, 'utf8')
+    const paper = project.search({ projectId: project.layout.id }).items[0]!
+    const source = project.getPaper(paper.id)!.assetPaths[0]!
+    expect(archived).toContain(source)
+    expect(source).toMatch(/_assets\/figure\.png$/)
+    expect(await readFile(join(project.layout.papers, decodeURIComponent(source)))).toEqual(await readFile(join(staging, stagedImage)))
+    expect((await readdir(staging, { recursive: true })).some((name) => name.endsWith('.part'))).toBe(false)
   })
 })

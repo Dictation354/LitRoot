@@ -129,7 +129,7 @@ describe('paper-fetch task orchestration', () => {
         expect(item).toMatchObject({ stage: 'terminal', state: 'complete', completionOrder: mode === 'terminal' ? 1 : null })
         if (mode === 'explicit') expect(item.source).toBe('explicit_manifest')
         expect(item.outputPath).toEqual(mode === 'body'
-          ? expect.stringMatching(/[a-f0-9]{24}-body\.md$/)
+          ? join(project.layout.papers, 'body.md')
           : join(project.layout.papers, 'FetchBot_2025_Fetched_paper_1.md'))
         expect(await readFile(item.outputPath!, 'utf8')).toContain('Complete fake full text body.')
         expect(project.summary()).toMatchObject({ paperCount: 2, issueCount: 0 })
@@ -182,7 +182,7 @@ describe('paper-fetch task orchestration', () => {
     const timestamp = '2026-11-20T01:00:00Z'
     const unscheduledReason = 'Item was not scheduled because its provider/resource lane was rate limited.'
     const records = [1, 2, 3].map((index) => ({
-      schema_version: 3, tool_version: '8.4.0', index, attempt: 1,
+      schema_version: 3, tool_version: '8.5.0', index, attempt: 1,
       record_status: index === 1 ? 'failed' : 'aborted',
       started_at: timestamp,
       completed_at: index === 1 ? '2026-11-20T01:00:01Z' : timestamp,
@@ -462,7 +462,7 @@ process.exit(1)`
     await project.close()
   })
 
-  it.each([false, true])('preserves relative image paths and archives colliding images separately (existing=%s)', async (existing) => {
+  it.each([false, true])('rewrites relative image paths and archives colliding images separately (existing=%s)', async (existing) => {
     const { project } = await fixture()
     const asset = join(project.layout.papers, 'assets', 'figure.png')
     if (existing) {
@@ -483,8 +483,8 @@ process.exit(1)`
     } else {
       expect(item.state).toBe('complete')
       expect(item.outputPath).toBe(join(project.layout.papers, 'FetchBot_2025_Fetched_paper_1.md'))
-      expect(await readFile(item.outputPath!, 'utf8')).toContain('![Local figure](assets/figure.png)')
-      expect(await readFile(asset)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+      expect(await readFile(item.outputPath!, 'utf8')).toContain('![Local figure](<FetchBot_2025_Fetched_paper_1_assets/figure.png>)')
+      expect(await readFile(join(project.layout.papers, 'FetchBot_2025_Fetched_paper_1_assets', 'figure.png'))).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
     }
     await project.close()
   })
@@ -757,19 +757,22 @@ it.each(['--version', 'fetch --help'])('reports a timed-out %s probe before chan
   } finally { await project.close() }
 }, 25_000)
 
-it.each(['8.3.9', '8.4.0', '8.4.1', '8.4.2-rc.1', 'invalid'])('rejects version %s without creating or resetting tasks', async (version) => {
+it.each(['8.4.99', '8.5.0-rc.1', 'invalid'])('rejects version %s without creating or resetting tasks', async (version) => {
   const { project, executable } = await fixture()
   try {
     const created = await project.fetch.create({ projectId: project.layout.id, inputs: ['archived paper', 'failed paper'] })
     const before = await terminal(project, created.id)
     const files = await readdir(project.layout.runs)
     const [archived] = project.search({ projectId: project.layout.id }).items
-    await writeFile(executable, (await readFile(executable, 'utf8')).replace('paper-fetch 8.4.2', `paper-fetch ${version}`))
-    await expect(project.fetch.create({ projectId: project.layout.id, inputs: ['new paper'] })).rejects.toMatchObject({ code: 'paper_fetch_upgrade_required' })
-    await expect(project.fetch.resume(created.id)).rejects.toMatchObject({ code: 'paper_fetch_upgrade_required' })
-    await expect(project.fetch.create({
-      projectId: project.layout.id, inputs: [archived!.doi], refreshPaperId: archived!.id
-    })).rejects.toMatchObject({ code: 'paper_fetch_upgrade_required' })
+    await writeFile(executable, (await readFile(executable, 'utf8')).replace('paper-fetch 8.5.0', `paper-fetch ${version}`))
+    const upgrade = { code: 'paper_fetch_upgrade_required', message: expect.stringContaining('8.5.0') }
+    await expect(project.fetch.create({ projectId: project.layout.id, inputs: ['new paper'] })).rejects.toMatchObject(upgrade)
+    await expect(project.fetch.resume(created.id)).rejects.toMatchObject(upgrade)
+    for (const mode of ['body', 'all', 'supplementary'] as const) {
+      await expect(project.fetch.create({
+        projectId: project.layout.id, inputs: [archived!.doi], refreshPaperId: archived!.id, mode
+      })).rejects.toMatchObject(upgrade)
+    }
     expect(await readdir(project.layout.runs)).toEqual(files)
     expect(project.fetch.list()).toEqual([before])
     expect(project.getPaper(archived!.id)?.markdown).toContain('Complete fake full text body.')

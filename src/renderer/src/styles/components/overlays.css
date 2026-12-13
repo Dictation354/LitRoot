@@ -21,7 +21,7 @@
   }
   .project-menu-popup { width: 156px; }
   .feed-menu-popup { width: 168px; }
-  .paper-context-menu { width: 216px; }
+  .paper-context-menu { width: 264px; }
   .reader-context-menu { width: 154px; }
   @keyframes menu-in { from { opacity: 0; transform: translateY(-3px) scale(.98); } to { opacity: 1; transform: none; } }
 

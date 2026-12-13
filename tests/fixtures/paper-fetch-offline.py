@@ -1,7 +1,7 @@
 """Real CLI/session/manifest execution with synthetic acquisition and no network.
 
-LITROOT_PAPER_FETCH_842_SOURCE selects the checkout under test. File gates let the
-parent test order cancellation against acquisition and terminal publication.
+LITROOT_PAPER_FETCH_850_SOURCE selects the v8.5.0 checkout. File gates let
+the parent test order cancellation against acquisition and terminal publication.
 """
 
 import json
@@ -16,7 +16,7 @@ import time
 import zlib
 from unittest.mock import patch
 
-source = Path(os.environ["LITROOT_PAPER_FETCH_842_SOURCE"]).resolve()
+source = Path(os.environ["LITROOT_PAPER_FETCH_850_SOURCE"]).resolve()
 sys.path[:0] = [str(source / "src"), str(source)]
 
 from paper_fetch import cli
@@ -129,6 +129,32 @@ def fetch(query, *, context, **_kwargs):
         env.article.metadata.authors = ["Family, Given", "Contributing Author"]
         env.article.metadata.keywords = ["metadata, intact", "paper fetch"]
     env.markdown = env.article.to_ai_markdown()
+    if _kwargs["strategy"].asset_profile == "all":
+        from paper_fetch.models.schema import SupplementaryResult
+
+        materials = SupplementaryResult(
+            identity_verified=True, discovery_complete="incomplete" not in doi,
+            source_urls=["https://example.test/paper"], operation="download",
+        )
+        if "empty" not in doi and "incomplete" not in doi:
+            for i, name in enumerate(["data file.csv", "data file.csv", "readme.md"]):
+                asset = {"kind": "supplementary", "url": f"https://example.test/{i}"}
+                if "partial" in doi and i == 1:
+                    materials.asset_failures.append({**asset, "reason": "asset_download_failure"})
+                else:
+                    path = context.download_dir / doi.split("/")[1] / str(i) / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(str(i))
+                    asset["path"] = str(path)
+                materials.assets.append(asset)
+        env.supplementary = materials
+        if _kwargs.get("target") == "supplementary":
+            env.target = "supplementary"
+            env.markdown = "# Supplementary materials"
+            env.article = None
+        else:
+            env.source = env.article.source = "springer_html"
+            env.quality.asset_summary.profile = "all"
     if os.environ.get("LITROOT_CONTRACT_FAULT") == "delivery":
         if "no-doi-markdown" in doi:
             env.markdown = "\n".join(line for line in env.markdown.split("\n") if not line.startswith("doi:"))
@@ -149,16 +175,22 @@ original_control = FetchProgress.control
 
 
 def complete(progress, index, build):
-    if os.environ.get("LITROOT_CONTRACT_COMMIT_GATE") == "1":
-        # Batch completion has not taken the lock; single completion's caller
-        # already holds it across manifest construction and publication.
+    gate = os.environ.get("LITROOT_CONTRACT_COMMIT_GATE")
+    if gate == "before-delivery":
         (root / "before-terminal").touch()
         wait_gate("release-terminal")
+    if gate == "during-delivery":
+        def gated_build(cancelled):
+            record = build(cancelled)
+            (root / "before-terminal").touch()
+            wait_gate("release-terminal")
+            return record
+
+        return original_complete(progress, index, gated_build)
     return original_complete(progress, index, build)
 
 
 def control(progress, value):
-    log("received-controls.jsonl", value)
     original_control(progress, value)
     log("controls.jsonl", value)
 

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const runtimeMocks = vi.hoisted(() => ({
   client: vi.fn(),
+  toHostPath: vi.fn(),
   listRuntimes: vi.fn()
 }))
 const atomicWriteFileMock = vi.hoisted(() => vi.fn())
@@ -14,6 +15,7 @@ vi.mock('electron', () => ({
 vi.mock('../../src/main/wsl-manager.js', () => ({
   ServiceRuntimeManager: class {
     readonly client = runtimeMocks.client
+    readonly toHostPath = runtimeMocks.toHostPath
     readonly listRuntimes = runtimeMocks.listRuntimes
   }
 }))
@@ -35,6 +37,20 @@ beforeEach(() => {
   runtimeMocks.client.mockReset()
   runtimeMocks.listRuntimes.mockReset()
   atomicWriteFileMock.mockReset()
+})
+
+it('converts only the project-relative attachment path returned by the WSL service', async () => {
+  const supplementaryPath = vi.fn().mockResolvedValueOnce({ relativePath: 'papers/A_supplementary/Data.csv' })
+    .mockResolvedValueOnce({ relativePath: 'papers/../../outside' })
+  runtimeMocks.client.mockResolvedValue({ supplementaryPath })
+  runtimeMocks.toHostPath.mockResolvedValue('host-file')
+  const controller = new AppController(() => undefined)
+  Reflect.set(controller, 'connections', [wslConnection])
+  const locate = () => controller.paperHostPath(wslConnection.projectId, 'paper_123', 'Data.csv')
+  await expect(locate()).resolves.toBe('host-file')
+  expect(runtimeMocks.toHostPath).toHaveBeenCalledWith(wslConnection.runtime, '/home/me/research/papers/A_supplementary/Data.csv')
+  await expect(locate()).rejects.toThrow('论文路径无效')
+  expect(runtimeMocks.toHostPath).toHaveBeenCalledTimes(1)
 })
 
 describe('runtime connection persistence', () => {

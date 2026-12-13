@@ -53,13 +53,31 @@ The runner validates protocol-1 stderr lines marked `paper_fetch_progress: true`
 
 New files are staged per execution. Exit and restart reconciliation can read each item’s manifest or receipt when the final JSONL is incomplete. Imports are safe only when the returned path is canonical and inside the stage, Markdown provenance is trusted, identities match, any reported hash matches, and referenced local assets remain contained. Refresh stages disk backups and publishes the Markdown after the assets and revision-bound metadata. Index verification completes the commit.
 
-### paper-fetch 8.4.2 compatibility
+### Archive layout and supplementary files
 
-Dependency diagnostics and both create/resume validate a numerically compared stable release of at least 8.4.2 and the JSONL progress/stdin control capabilities before creating files or resetting items. Project reading does not require a compatible engine. Each compatibility probe allows 15 seconds, with 40 seconds for the WSL service diagnostic. The UI and request and persistence schemas support 1–16 concurrent workers, with a default of 4.
+The JSON request, NDJSON header and persisted run share a `mode` field. Old runs default to `body`. Creation and resume use the same version check, worker limit, control channel and index mapping.
+
+| Mode | CLI options |
+| --- | --- |
+| `body` | `--asset-profile body` |
+| `all` | `--asset-profile all` |
+| `supplementary` | `--target supplementary --asset-profile all` |
+
+Standalone requests pair each DOI with an existing paper ID. The service checks the resolved DOI, discovery facts and the execution-specific diagnostic artifact. Manifest v3 supplies the diagnostic hash. Each entry in `diagnostics.supplementary_files` must resolve to a regular file inside staging and match its SHA-256. Download counts and missing counts distinguish complete, partial, confirmed empty, incomplete discovery and failed results. The standalone CLI can report failure for a confirmed empty inventory. A partial result preserves verified earlier files and the accepted body.
+
+A paper such as `papers/Study.md` owns files listed in its fetched metadata under `Study_assets/` and `Study_supplementary/`. Numeric suffixes resolve collisions. The scanner skips both directory types. Refresh backs up managed replacements, verifies indexing and removes obsolete unshared files after commit. Opening legacy papers leaves them in place. A standalone download updates only the supplementary files and metadata. Body imports and full exports generate relative attachment links.
+
+The reader receives registered filenames in `supplementaryFiles`. The authenticated supplementary endpoint checks the paper, filename, directory and digest before Electron converts the relative path and calls `showItemInFolder`. Exports use `includeImages` and `includeSupplementary` (default false), rewrite links in the copy, and report separate `papers`, `images` and `supplementary` counts.
+
+### paper-fetch compatibility
+
+All fetch modes require paper-fetch 8.5.0 or a later stable release with JSONL progress and stdin control. Environment diagnostics, task creation, refresh, and resume use the same numeric version and capability checks. The checks run before LitRoot creates files or resets items. Project reading does not require a compatible engine. Each compatibility probe allows 15 seconds, with 40 seconds for the WSL service diagnostic. The UI and request and persistence schemas support 1–16 concurrent workers, with a default of 4.
 
 `PaperFetchCommand.envDefaults` fills only missing/empty inherited settings. The native Windows official `.cmd` conversion supplies `<installation>/offline.env`; service startup, engine checks and fetching use the same merge function, argument arrays and `shell: false`. Direct `.exe` and non-Windows entries do not infer this default.
 
-Terminal projection separates `source` from the authentication `provider`, whose precedence is structured error, acquisition, then explicit provider fields. The nullable diagnostic object retains acquisition, the seven acceptance sections actually emitted by 8.4.0 (`overall` plus identity/fetch/content/asset/output/provenance), failure/fallback/warning codes, retry delay, asset and semantic-loss summaries, and trace stage/code pairs. Original engine manifest/JSONL files remain the full evidence. Explicit `error.code` takes precedence over meaningful `error.status` and legacy categories. Terminal failure/action/cancellation is handled before Markdown validation, and local acceptance can only lower the upstream level. Degraded reasons survive archival and local asset warnings.
+Terminal projection separates `source` from the authentication `provider`, whose precedence is structured error, acquisition, then explicit provider fields. The nullable diagnostic object retains acquisition, seven acceptance fields (`overall` plus identity/fetch/content/asset/output/provenance), failure/fallback/warning codes, retry delay, asset and semantic-loss summaries, and trace stage/code pairs. Original engine manifest/JSONL files remain the full evidence. Explicit `error.code` takes precedence over meaningful `error.status` and legacy categories. Terminal failure/action/cancellation is handled before Markdown validation, and local acceptance can only lower the upstream level. Degraded reasons survive archival and local asset warnings.
+
+Per-item details show positive counts from `diagnostics.assetSummary`. The image quality fields `full_size`, `accepted_preview`, and `fallback_preview` appear as 原图, 合格预览, and 降级预览. Missing fields in historical tasks stay hidden.
 
 Records that explicitly report the item was never scheduled remain unscheduled, including items skipped because of batch cancellation. Other aborted records with `request_cancelled` mean cancellation. Unrecognized/incomplete aborted records fail conservatively. The UI includes unscheduled items in ended and retryable counts without counting them as user cancellation.
 
@@ -67,4 +85,4 @@ Authentication is an advisory `auth --help` lookup only when an item needs authe
 
 Receipt-only recovery reads the declared `image_index_path` only at `.paper-fetch-results/<engine-run-id>/<engine-index>/images.json` inside the current execution. A missing index permits Markdown recovery. Present indexes undergo format and identity checks before structured metadata is imported. A v3 manifest also supplies the SHA-256 for this index.
 
-CI replays sanitized 8.4.0 records from `tests/fixtures/paper-fetch-8.4.0`. To run the real CLI offline, set `LITROOT_PAPER_FETCH_842_SOURCE` to the v8.4.2 checkout root and `LITROOT_PAPER_FETCH_PYTHON` to a Python executable with the upstream dependencies. Run `pnpm exec vitest run tests/integration/paper-fetch-offline.test.ts tests/integration/paper-fetch-cancellation.test.ts`.
+CI replays sanitized 8.5.0 records from `tests/fixtures/paper-fetch-8.5.0`. To run the real CLI offline for all modes, set `LITROOT_PAPER_FETCH_850_SOURCE` to the v8.5.0 checkout root and `LITROOT_PAPER_FETCH_PYTHON` to a Python executable with the upstream dependencies. Run `pnpm exec vitest run tests/integration/paper-fetch-offline.test.ts tests/integration/paper-fetch-cancellation.test.ts`.

@@ -54,6 +54,7 @@ interface RefreshTarget {
   targets: Array<{ paperId: string; query: string }>
   batch: boolean
   skippedCount: number
+  supplementary?: boolean
 }
 
 function ReaderWindow({ projectId, paperId }: { projectId: string; paperId: string }) {
@@ -232,15 +233,15 @@ function WorkspaceApp() {
     bumpRevision()
   }
 
-  const exportPapers = async (paperIds: string[], includeImages: boolean): Promise<void> => {
+  const exportPapers = async (paperIds: string[], includeImages: boolean, includeSupplementary = false): Promise<void> => {
     if (!projectId || paperIds.length === 0) return
     try {
-      const result = await bridge().papers.export(projectId, paperIds, includeImages)
+      const result = await bridge().papers.export(projectId, paperIds, includeImages, includeSupplementary)
       if (!result) return
       if (result.failures.length > 0) {
-        reportError(`已导出 ${result.papers} 篇文献、${result.images} 张图片；${result.failures.length} 个文件失败。`)
+        reportError(`已导出 ${result.papers} 篇文献、${result.images} 张图片、${result.supplementary} 个补充文件；${result.failures.length} 个文件失败。`)
       } else {
-        toast.success(`已导出 ${result.papers} 篇文献、${result.images} 张图片。`)
+        toast.success(`已导出 ${result.papers} 篇文献、${result.images} 张图片、${result.supplementary} 个补充文件。`)
       }
     } catch (error) {
       reportError(errorMessage(error))
@@ -252,7 +253,7 @@ function WorkspaceApp() {
     if (!projectId || !first) return
     const confirmed = await confirm({
       title: papers.length === 1 ? `删除“${first.title}”？` : `删除所选 ${papers.length} 篇文献？`,
-      message: '正文、配图和抓取元数据将被永久删除。笔记和手动修改的元数据会保留。',
+      message: '正文、归档配图、补充材料和抓取元数据将被永久删除。笔记和手动修改的元数据会保留。',
       confirmLabel: '删除',
       danger: true
     })
@@ -529,7 +530,8 @@ function WorkspaceApp() {
                 onReveal={(paper) => {
                   void bridge().papers.reveal(selectedProject.id, paper.id).catch((error) => reportError(errorMessage(error)))
                 }}
-                onRefresh={(paper) => openFetchDialog({
+                onRefresh={(paper, supplementary = false) => openFetchDialog({
+                  supplementary,
                   targets: [{ paperId: paper.id, query: paper.doi || paper.url || paper.title }],
                   batch: false,
                   skippedCount: 0
@@ -574,15 +576,15 @@ function WorkspaceApp() {
                   if (!projectId) return
                   void bridge().papers.reveal(projectId, paper.id).catch((error) => reportError(errorMessage(error)))
                 }}
-                onBatchRefresh={(selected, skippedCount) => {
+                onBatchRefresh={(selected, skippedCount, supplementary = false) => {
                   const targets = selected.map((paper) => ({ paperId: paper.id, query: paper.doi }))
                   if (targets.length === 0) {
-                    reportError('所选文献均缺少 DOI，无法批量刷新。')
+                    reportError(`已跳过 ${skippedCount} 篇缺少 DOI 的文献。`)
                     return
                   }
-                  openFetchDialog({ targets, batch: true, skippedCount })
+                  openFetchDialog({ targets, batch: true, skippedCount, supplementary })
                 }}
-                onExport={(paperIds, includeImages) => { void exportPapers(paperIds, includeImages) }}
+                onExport={exportPapers}
                 onDelete={(papers) => { void deletePapers(papers) }}
                 onPageChange={library.changePage}
                 onPageSizeChange={library.changePageSize}

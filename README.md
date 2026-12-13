@@ -16,7 +16,7 @@ LitRoot 是一款中文桌面文献管理器。你可以为每个课题选一个
 | Linux x64 | Debian 或 Ubuntu 可安装 `.deb`；使用 `.AppImage` 时，先赋予文件执行权限再打开。 |
 | macOS 15 及以上（Apple Silicon） | 打开 `arm64-unsigned.dmg`。安装包未经签名和公证，首次打开时系统可能提示安全确认。 |
 
-如果要抓取新论文，还需要安装 **paper-fetch 8.4.2 或更高正式版**。只浏览已有的 paper-fetch 文献可以跳过这一步。本机模式自带 Node.js；在 Windows 上选择 WSL2 时，请在所选发行版内安装 paper-fetch 和 Node.js（24.x 至少 24.23.0，或 26.x 至少 26.14.0）。[下载 paper-fetch](https://github.com/Dictation354/paper-fetch-skill/releases/latest)
+抓取正文或补充材料、刷新文献和恢复任务都需要 **paper-fetch 8.5.0 或更高正式版**。只浏览已有文献和历史任务时，无需安装 paper-fetch。本机模式自带 Node.js；在 Windows 上选择 WSL2 时，请在所选发行版内安装 paper-fetch 和 Node.js（24.x 至少 24.23.0，或 26.x 至少 26.14.0）。[下载 paper-fetch](https://github.com/Dictation354/paper-fetch-skill/releases/latest)
 
 ## 从第一篇论文开始
 
@@ -34,11 +34,23 @@ LitRoot 是一款中文桌面文献管理器。你可以为每个课题选一个
 
 想跟进某本期刊时，在侧栏「期刊雷达」按刊名或 ISSN 添加期刊。「最近文献」默认显示近 7 天内首次登记到 Crossref 的论文，最多可查看近 30 天。选中感兴趣的条目后，指定目标项目并点击「添加到项目」，即可开始抓取。
 
+## 补充材料和导出
+
+添加文献、从期刊雷达添加或刷新论文时，可勾选「抓取补充材料」。此选项默认关闭。已有论文可在文献库右键菜单、批量操作栏或阅读器菜单中选择「抓取补充材料」。单独补抓不会改写正文和配图，批量补抓会跳过缺少 DOI 的论文并显示数量。
+
+展开抓取任务中单篇文献的「详情」，可查看原图、合格预览和降级预览的数量。只显示大于零的统计项。
+
+任务进度会显示已下载和缺失的文件数，并区分已确认无附件和查找未完成。点击「信息」面板中「补充材料」下的文件名，可在系统文件管理器中定位文件。普通刷新会保留已有附件。
+
+在文献库右键菜单或批量操作栏中，可导出仅文本、文本和图片，或文本、图片和补充材料。导出的 `papers/` 目录内使用相对链接，可以整体移动。打开旧项目时保留原文件布局，成功刷新后才更新该篇的图片目录。直接导出旧文献也会整理导出副本。
+
 ## 我的文件在哪里？
 
 | 内容 | 项目文件夹中的位置 |
 | --- | --- |
-| 论文正文及配图 | `papers/` |
+| 论文正文 | `papers/Smith_2025_Climate.md` |
+| 配图（如有） | `papers/Smith_2025_Climate_assets/` |
+| 补充材料（如有） | `papers/Smith_2025_Climate_supplementary/` |
 | 单篇论文的笔记 | `notes/papers/<paper-id>.md` |
 | 整个课题的笔记 | `notes/project.md` |
 | 手动修正的作者、年份等信息 | `.litroot/metadata/` |

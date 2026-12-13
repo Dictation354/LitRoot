@@ -23,10 +23,12 @@ const bridge: LitRootTransportBridge = {
     updateMetadata: (request) => ipcRenderer.invoke(IPC.papersUpdateMetadata, request),
     markOpened: (projectId, paperId) => ipcRenderer.invoke(IPC.papersMarkOpened, projectId, paperId),
     openWindow: (projectId, paperId) => ipcRenderer.invoke(IPC.papersOpenWindow, projectId, paperId),
+    revealSupplementary: (projectId, paperId, filename) =>
+      ipcRenderer.invoke(IPC.papersRevealSupplementary, projectId, paperId, filename),
     reveal: (projectId, paperId) => ipcRenderer.invoke(IPC.papersReveal, projectId, paperId),
     delete: (request) => ipcRenderer.invoke(IPC.papersDelete, request),
-    export: (projectId, paperIds, includeImages) =>
-      ipcRenderer.invoke(IPC.papersExport, projectId, paperIds, includeImages),
+    export: (projectId, paperIds, includeImages, includeSupplementary) =>
+      ipcRenderer.invoke(IPC.papersExport, projectId, paperIds, includeImages, includeSupplementary),
     copyImage: (projectId, paperId, source, png) =>
       ipcRenderer.invoke(IPC.papersCopyImage, projectId, paperId, source, png),
     openImage: (projectId, paperId, source) =>

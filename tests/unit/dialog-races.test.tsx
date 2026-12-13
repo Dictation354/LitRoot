@@ -44,6 +44,7 @@ function project(id: string, name: string): ProjectSummary {
 function run(id: string, projectId: string, createdAt: string): FetchRun {
   return {
     schemaVersion: 1,
+    mode: 'body',
     id,
     projectId,
     state: 'completed',
@@ -182,6 +183,9 @@ describe('dialog request races', () => {
     const textarea = container.querySelector<HTMLTextAreaElement>('textarea')
     expect(textarea?.value).toBe('10.4242/first\n10.4242/second')
     expect(textarea?.readOnly).toBe(true)
+    const checkbox = container.querySelector<HTMLInputElement>('.supplementary-option input')!
+    expect(checkbox.checked).toBe(false)
+    await act(async () => checkbox.click())
     expect(container.textContent).toContain('已跳过 1 篇缺少 DOI 的文献。')
     const submit = [...container.querySelectorAll<HTMLButtonElement>('button')]
       .find((button) => button.textContent === '开始批量刷新')
@@ -191,6 +195,7 @@ describe('dialog request races', () => {
       projectId: selectedProject.id,
       inputs: ['10.4242/first', '10.4242/second'],
       concurrency: 4,
+      mode: 'all',
       refreshPaperIds: [
         'paper_aaaaaaaaaaaaaaaaaaaaaaaa',
         'paper_bbbbbbbbbbbbbbbbbbbbbbbb'
@@ -229,6 +234,10 @@ describe('dialog request races', () => {
     await act(async () => { action?.click() })
 
     expect(onBatchRefresh).toHaveBeenCalledWith([papers[0]], 1)
+    const supplement = [...container.querySelectorAll<HTMLButtonElement>('.selection-bar button')]
+      .find((button) => button.textContent === '抓取补充材料')
+    await act(async () => { supplement?.click() })
+    expect(onBatchRefresh).toHaveBeenLastCalledWith([papers[0]], 1, true)
   })
 
   it('keeps the newest ProjectDialog diagnosis after switching runtimes', async () => {
@@ -445,19 +454,24 @@ it('shows unscheduled counts and copies only the structured auth command', async
   expect(resume).toHaveBeenCalled()
 })
 
-it('shows formula and table counts from archived history and current manifests', async () => {
+it('shows positive asset and content counts from archived history and current manifests', async () => {
   const selectedProject = project('project_aaaaaaaaaaaaaaaaaaaaaaaa', 'Content quality')
   const selected = run('run_cccccccccccccccccccccccc', selectedProject.id, '2026-09-02T02:00:00.000Z')
   const currentRecord = parseTerminalRecord({
-    schema_version: 3, acceptance: { content: { semantic_losses: {
-      formula_missing_count: 3, table_layout_degraded_count: 4, table_semantic_loss_count: 5
-    } } }
+    schema_version: 3, acceptance: {
+      asset: { local: 10, full_size: 7, accepted_preview: 2, fallback_preview: 1, failed: 0, not_archived: 0, remote_only_count: 0 },
+      content: { semantic_losses: {
+        formula_missing_count: 3, table_layout_degraded_count: 4, table_semantic_loss_count: 5
+      } }
+    }
   })!
   selected.items = [1, 2].map((index) => {
     const item = itemFor(index, `Paper ${index}`)
     projectRecord(item, currentRecord)
     if (index === 1) item.diagnostics = {
-      ...item.diagnostics!, semanticLosses: { formula_fallback_count: 1, table_fallback_count: 2 }
+      ...item.diagnostics!,
+      assetSummary: { local: 1, fallback_preview: 0, failed: 2, not_archived: 3, remote_only_count: 4 },
+      semanticLosses: { formula_fallback_count: 1, table_fallback_count: 2 }
     }
     return { ...item, stage: 'terminal', state: 'degraded' }
   })
@@ -468,6 +482,9 @@ it('shows formula and table counts from archived history and current manifests',
     legacy!.querySelector('summary')!.click()
     current!.querySelector('summary')!.click()
   })
+  expect(legacy?.textContent).toContain('资产：本地 1；失败 2；未归档 3；仅远程 4')
+  expect(current?.textContent).toContain('资产：本地 10；原图 7；合格预览 2；降级预览 1')
+  expect(container.textContent).not.toMatch(/(降级预览|失败|未归档|仅远程) 0/)
   expect(legacy?.textContent).toContain('内容质量：表格回退 2；公式回退 1')
   expect(current?.textContent).toContain('内容质量：表格布局降级 4；表格语义损失 5；公式缺失 3')
 })

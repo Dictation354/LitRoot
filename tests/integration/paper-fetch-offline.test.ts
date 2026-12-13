@@ -11,16 +11,15 @@ import { LitRootProject } from '../../src/service/project.js'
 import { waitFor, writePaper, paperMarkdown } from '../helpers.js'
 
 const python = process.env.LITROOT_PAPER_FETCH_PYTHON
+const source = process.env.LITROOT_PAPER_FETCH_850_SOURCE
 const entry = fileURLToPath(new URL('../fixtures/paper-fetch-offline.py', import.meta.url))
-
-const source = process.env.LITROOT_PAPER_FETCH_842_SOURCE
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'litroot-cli-'))
   const layout = await initializeProject(root)
   const command = {
     executable: python!, prefixArgs: [entry],
-    envDefaults: { LITROOT_PAPER_FETCH_842_SOURCE: source!, LITROOT_CONTRACT_ROOT: root, LITROOT_CONTRACT_FAULT: 'delivery' }
+    envDefaults: { LITROOT_CONTRACT_ROOT: root, LITROOT_CONTRACT_FAULT: 'delivery' }
   }
   const project = new LitRootProject(layout, new ServiceEventBus(), command)
   await project.start()
@@ -32,14 +31,14 @@ async function terminal(project: LitRootProject, runId: string) {
   return project.fetch.get(runId)
 }
 
-describe.skipIf(!source || !python)('paper-fetch 8.4.2 offline CLI', () => {
+describe.skipIf(!source || !python)('paper-fetch 8.5.0 offline CLI', () => {
   it('runs the tagged CLI and archives a single paper', async () => {
     const { root, layout, project } = await fixture()
     try {
       const run = await project.fetch.create({ projectId: layout.id, inputs: ['10.5555/complete'] })
       expect((await terminal(project, run.id)).items[0]?.state).toBe('complete')
       const manifest = JSON.parse(await readFile(join(layout.runs, `${run.id}.paper-fetch.json`), 'utf8'))
-      expect(manifest).toMatchObject({ schema_version: 3, tool_version: '8.4.2' })
+      expect(manifest).toMatchObject({ schema_version: 3, tool_version: '8.5.0' })
     } finally {
       await project.close()
       await rm(root, { recursive: true, force: true })
@@ -58,7 +57,7 @@ describe.skipIf(!source || !python)('paper-fetch 8.4.2 offline CLI', () => {
         queries.map((query, index) => [index + 1, query, 'complete'])
       )
       const snapshot = completed.items[1]!
-      expect(snapshot.outputPath).toMatch(/-body\.md$/)
+      expect(snapshot.outputPath).toMatch(/[/\\]body\.md$/)
       const raw = await readFile(snapshot.outputPath!, 'utf8')
       expect(raw).not.toContain('../../../assets/')
       expect(snapshot.archivedSha256).toBe(createHash('sha256').update(raw).digest('hex'))
@@ -195,6 +194,34 @@ describe.skipIf(!source || !python)('paper-fetch 8.4.2 offline CLI', () => {
       await rm(root, { recursive: true, force: true })
     }
   }, 30_000)
+
+  it('accepts attached and independent downloads, including partial and confirmed empty deliveries', async () => {
+    const { root, layout, project } = await fixture()
+    try {
+      const inputs = ['10.5555/asset-full', '10.5555/partial', '10.5555/empty', '10.5555/incomplete']
+      const run = await project.fetch.create({ projectId: layout.id, inputs, mode: 'all' })
+      const completed = await terminal(project, run.id)
+      const expected = [
+        { status: 'complete', downloaded: 3, missing: 0 },
+        { status: 'partial', downloaded: 2, missing: 1 },
+        { status: 'empty', downloaded: 0, missing: 0 },
+        { status: 'incomplete', downloaded: 0, missing: 0 }
+      ]
+      expect(completed.items.map((item) => item.supplementary), JSON.stringify(completed.items.map(i => i.reason))).toEqual(expected)
+      const papers = project.search({ projectId: layout.id }).items
+      const refreshPaperIds = inputs.map((doi) => papers.find((paper) => paper.doi === doi)!.id)
+      const original = await readFile(completed.items[0]!.outputPath!, 'utf8')
+      expect(original).toContain('_supplementary/data%20file_2.csv')
+      const independent = await project.fetch.create({ projectId: layout.id, inputs, mode: 'supplementary', refreshPaperIds })
+      const finished = await terminal(project, independent.id)
+      expect(finished.items.map((item) => item.supplementary), JSON.stringify(finished.items.map(i => i.reason))).toEqual(expected)
+      expect(await readFile(completed.items[0]!.outputPath!, 'utf8')).toBe(original)
+      expect(project.getPaper(refreshPaperIds[0]!)?.supplementaryFiles).toEqual(['data file.csv', 'data file_2.csv', 'readme.md'])
+    } finally {
+      await project.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  }, 60_000)
 })
 
 it('indexes same-title no-DOI papers independently by path', async () => {

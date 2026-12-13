@@ -66,6 +66,7 @@ function AbstractText({ text }: { text: string }) {
 }
 
 export function MetadataEditor({ projectId, paper, onChange, onLocatePaper, initialMode = 'view' }: MetadataEditorProps) {
+  const toast = useToast()
   const session = useEditorSession()
   const key = `${projectId}:${paper.id}:metadata`
   let entry = session.metadata.get(key)
@@ -217,6 +218,16 @@ export function MetadataEditor({ projectId, paper, onChange, onLocatePaper, init
             </span>
           ), paper.keywords.length === 0)}
           {row('abstract', '摘要', <AbstractText text={paper.abstract} />, !paper.abstract)}
+          <div className="metadata-row metadata-supplementary">
+            <dt>补充材料</dt>
+            <dd>{paper.supplementaryFiles?.length ? paper.supplementaryFiles.map((name) => (
+              <Button key={name} variant="link" size="sm" icon="folder" title="在文件管理器中定位"
+                onClick={() => void bridge().papers.revealSupplementary(projectId, paper.id, name)
+                  .catch((error) => toast.error(errorMessage(error)))}>
+                {name}
+              </Button>
+            )) : '暂无本地文件'}</dd>
+          </div>
         </dl>
         {message && <p className="form-message" role="status">{message}</p>}
       </div>

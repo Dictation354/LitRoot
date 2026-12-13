@@ -1,6 +1,6 @@
 import { readFetchedMetadata } from './fetched-metadata.js'
 import { opendir, readFile, realpath, stat } from 'node:fs/promises'
-import { extname, relative, resolve } from 'node:path'
+import { basename, extname, relative, resolve } from 'node:path'
 import type { ScanResult } from '../shared/contracts.js'
 import { paperIdFor, sha256 } from './identity.js'
 import { mergeMetadata, MetadataStore } from './metadata.js'
@@ -29,7 +29,7 @@ async function walkPapers(layout: ProjectLayout, signal?: AbortSignal): Promise<
       if (entry.isSymbolicLink()) continue
       const path = resolve(directory, entry.name)
       if (entry.isDirectory()) {
-        if (entry.name === '.paper-fetch-results') continue
+        if (entry.name === '.paper-fetch-results' || /_(assets|supplementary)$/i.test(entry.name)) continue
         await visit(path)
         continue
       }
@@ -209,6 +209,7 @@ export class ProjectScanner {
             filePath: candidate.path,
             fingerprint: fingerprint(overrides),
             rawMarkdown: raw,
+            supplementaryFiles: fetched?.supplementary.map((entry) => basename(entry.path)) ?? [],
             parsed: parsed.paper,
             overrides,
             addedAt: candidate.addedAt,

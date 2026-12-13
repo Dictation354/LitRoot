@@ -2,6 +2,21 @@
 
 [中文](CHANGELOG_CN.md)
 
+## [1.5.0](https://github.com/Dictation354/LitRoot/releases/tag/v1.5.0) — 2026-12-13
+
+### Added
+
+- Optionally fetch supplementary files when adding or refreshing papers. This option is off by default. Fetch supplements for one or more existing papers without changing their text or images. Click a filename in the Info panel to locate it on disk.
+- Export text alone, text with images, or text with images and supplementary files. Relative links let you move the exported `papers/` folder as a unit.
+- Fetch progress shows downloaded and missing file counts and distinguishes papers with no supplements from incomplete searches. Each paper’s task details also show counts of full-size images, accepted previews, and fallback previews.
+
+### Changed
+
+- Fetching papers or supplements, refreshing papers, and resuming tasks require **paper-fetch 8.5.0 or a later stable release**. You can still browse existing papers and task history without paper-fetch.
+- LitRoot stores each paper’s images and supplements in separate folders ending in `_assets/` and `_supplementary/`. Opening an older project preserves its layout. Each paper’s image folder changes only after a successful refresh. A standard refresh keeps existing supplements.
+
+[Full changes](https://github.com/Dictation354/LitRoot/compare/v1.4.4...v1.5.0)
+
 ## [1.4.4](https://github.com/Dictation354/LitRoot/releases/tag/v1.4.4) — 2026-12-12
 
 ### Added

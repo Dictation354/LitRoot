@@ -29,8 +29,8 @@ interface LibraryTableProps {
   onOpenWindow(paper: PaperListItem): void
   onOpenOnline(paper: PaperListItem): void
   onReveal(paper: PaperListItem): void
-  onBatchRefresh(papers: PaperListItem[], skippedCount: number): void
-  onExport(paperIds: string[], includeImages: boolean): void
+  onBatchRefresh(papers: PaperListItem[], skippedCount: number, supplementary?: boolean): void
+  onExport(paperIds: string[], includeImages: boolean, includeSupplementary?: boolean): void
   onDelete(papers: PaperListItem[]): void
   onAddPaper?(): void
   onClearFilters?(): void
@@ -301,7 +301,7 @@ export function LibraryTable({
       ? items.filter((item) => selected.has(item.id))
       : [paper]
     setContextMenu({
-      ...pointerMenuPosition(event.clientX, event.clientY, 216, 318),
+      ...pointerMenuPosition(event.clientX, event.clientY, 264, 382),
       paper,
       papers: contextPapers
     })
@@ -488,7 +488,8 @@ export function LibraryTable({
         </div>
       </details>
       {contextMenu && (() => {
-        const exportIds = selectedPaperIds.length > 0 ? selectedPaperIds : [contextMenu.paper.id]
+        const exportIds = contextMenu.papers.map((paper) => paper.id)
+        const refreshable = contextMenu.papers.filter((paper) => Boolean(paper.doi))
         const count = contextMenu.papers.length
         return (
           <PopupMenu
@@ -509,12 +510,15 @@ export function LibraryTable({
             <MenuItem icon="folder" onClick={() => contextAction(() => onReveal(contextMenu.paper))}>打开文件目录</MenuItem>
             <MenuSeparator className="paper-context-separator" />
             <MenuItem icon="refresh" title={`刷新所选 ${count} 篇中带 DOI 的文献`} onClick={() => contextAction(() => {
-              const refreshable = contextMenu.papers.filter((paper) => Boolean(paper.doi))
               onBatchRefresh(refreshable, contextMenu.papers.length - refreshable.length)
             })}>批量刷新</MenuItem>
+            <MenuItem icon="download" onClick={() => contextAction(() =>
+              onBatchRefresh(refreshable, count - refreshable.length, true)
+            )}>抓取补充材料</MenuItem>
             <MenuSeparator className="paper-context-separator" />
             <MenuItem onClick={() => contextAction(() => onExport(exportIds, false))}>导出文件（仅文本）</MenuItem>
             <MenuItem onClick={() => contextAction(() => onExport(exportIds, true))}>导出文件（文本 + 图片）</MenuItem>
+            <MenuItem onClick={() => contextAction(() => onExport(exportIds, true, true))}>导出文件（文本 + 图片 + 补充材料）</MenuItem>
             <MenuSeparator className="paper-context-separator" />
             <MenuItem danger onClick={() => contextAction(() => onDelete(contextMenu.papers))}>
               {count === 1 ? '删除文献' : `删除所选 ${count} 篇文献`}
@@ -548,8 +552,10 @@ export function LibraryTable({
               title={refreshable.length < chosen.length ? `${chosen.length - refreshable.length} 篇缺少 DOI，将被跳过` : undefined}
               onClick={() => onBatchRefresh(refreshable, chosen.length - refreshable.length)}
             >批量刷新</Button>
+            <Button size="sm" variant="ghost" onClick={() => onBatchRefresh(refreshable, chosen.length - refreshable.length, true)}>抓取补充材料</Button>
             <Button size="sm" variant="ghost" icon="download" onClick={() => onExport(selectedPaperIds, false)}>导出文本</Button>
             <Button size="sm" variant="ghost" onClick={() => onExport(selectedPaperIds, true)}>导出含图片</Button>
+            <Button size="sm" variant="ghost" onClick={() => onExport(selectedPaperIds, true, true)}>导出含图片和补充材料</Button>
             <span className="selection-bar-divider" aria-hidden="true" />
             <Button size="sm" variant="ghost" onClick={() => onSelectionChange([], selectedPaperId, '')}>取消选择</Button>
           </div>

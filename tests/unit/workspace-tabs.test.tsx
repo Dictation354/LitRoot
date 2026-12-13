@@ -75,6 +75,7 @@ function paper(id: string, title: string, year: number): PaperDetail {
     overrides: {},
     markdown: `# ${title}\n\nBody`,
     markdownRevision: `revision-${id}`,
+    supplementaryFiles: [],
     assetPaths: []
   }
 }

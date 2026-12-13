@@ -1,12 +1,12 @@
-import { createReadStream } from 'node:fs'
-import { createHash } from 'node:crypto'
-import { lstat, mkdir, mkdtemp, readFile, rm, unlink } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path'
+import { companion, fileHash, localLink, numbered, removeFiles, supplementaryLinks, unsharedImages, verifiedSupplementary } from './archive-files.js'
+import { readSupplementary, type SupplementaryDelivery } from './supplementary.js'
+import { lstat, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import type { FetchItem, FetchRun } from '../shared/contracts.js'
 import { validatedImageFileInside } from './assets.js'
 import { errorMessage, LitRootError } from './errors.js'
 import { actionRequired, isReceipt, projectRecord, type ParsedTerminalRecord } from './fetch-record.js'
-import { fetchedMetadataPath, readFetchedMetadata } from './fetched-metadata.js'
+import { fetchedMetadataPath, readFetchedMetadata, type SupplementaryFile } from './fetched-metadata.js'
 import { normalizeDoi, sha256 } from './identity.js'
 import { inlineSvgId, rewriteMarkdownImages } from './markdown-images.js'
 import { applyStructuredMetadata, candidateAssetPath, parsePaperMarkdown, type ParsedPaperMarkdown } from './paper-markdown.js'
@@ -16,10 +16,9 @@ import type { ProjectScanner } from './scanner.js'
 import { atomicCopyFile, atomicWriteFile, canonicalDirectory, canonicalFileInside, isPathInside, portableRelativePath } from './safe-fs.js'
 
 function safeOutputBasename(path: string): string {
-  const extension = extname(path)
-  let stem = basename(path, extname(path)).replace(/[^\p{L}\p{N}._-]+/gu, '-').slice(0, 180)
-  while (Buffer.byteLength(stem) > 215) stem = stem.slice(0, -1)
-  return `${stem || 'article'}${['.md', '.markdown'].includes(extension.toLowerCase()) ? extension : '.md'}`
+  const name = basename(path)
+  if (!/\.(?:md|markdown)$/i.test(name) || /[\\\r\n]/.test(name)) throw new Error('正文文件名无效。')
+  return name
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -54,17 +53,44 @@ export class FetchAcceptance {
       item.acceptance = item.state = 'action_required'
       return
     }
-    if (record.acceptance === 'failed' || record.raw.record_status === 'failed' ||
-      !['ok', 'success', 'complete', 'completed'].includes(record.status)) {
+    const standalone = run.mode === 'supplementary'
+    const failed = record.acceptance === 'failed' || record.raw.record_status === 'failed' ||
+      !['ok', 'success', 'complete', 'completed'].includes(record.status)
+    if (failed && !(standalone && record.diagnostics?.assetSummary?.supplementary && record.canonicalDoi)) {
       item.acceptance = item.state = 'failed'
+      if (standalone) item.supplementary = { status: 'failed', downloaded: 0, missing: 0 }
       item.reason ??= `paper-fetch 返回状态 ${record.status}。`
       return
     }
 
     try {
+      if (standalone) {
+        const existing = refreshId && this.database.reference(refreshId)
+        if (!existing || !existing.doi || existing.doi !== record.canonicalDoi ||
+          record.target !== 'supplementary') {
+          throw new LitRootError('supplementary_identity_mismatch', '补抓结果与目标文献不匹配。')
+        }
+        item.title = existing.title
+        item.contentKind = null
+        const delivery = await readSupplementary(staging, run.engineRunId, record, existing.doi)
+        const { status } = delivery.result
+        item.supplementary = delivery.result
+        if (status === 'empty' || status === 'complete') {
+          item.state = item.acceptance = 'complete'
+          item.reason = item.errorCode = null
+        } else {
+          item.state = item.acceptance = status === 'failed' ? 'failed' : 'degraded'
+        }
+        if (delivery.files.length || status === 'empty') {
+          await this.archive(existing.filePath, existing.id, delivery)
+        }
+        return
+      }
+      if (record.target === 'supplementary') throw new LitRootError('invalid_target', '补充材料结果不能作为论文正文。')
       const selected = await this.selectMarkdown(staging, record)
       const { raw } = selected
-      const result = parsePaperMarkdown(raw, safeOutputBasename(selected.path))
+      const name = safeOutputBasename(selected.path)
+      const result = parsePaperMarkdown(raw, name)
       if (result.kind !== 'paper') throw new LitRootError('untrusted_markdown', result.reason)
       const paper = result.paper
       const markdownDoi = paper.metadata.doi || null
@@ -94,6 +120,7 @@ export class FetchAcceptance {
       if (duplicate) {
         const recovered = await this.recoveredCommit(duplicate.relativePath, archiveKey, selected.sha256)
         if (recovered) {
+          item.supplementary = recovered.supplementaryResult
           this.finishItem(item, paper, record, duplicate.filePath, selected.sha256, recovered.revision, recovered.missingAssets)
           return
         }
@@ -126,24 +153,37 @@ export class FetchAcceptance {
         return
       }
 
-      const token = sha256(doi ?? paper.verifiedUrl ?? archiveKey).slice(0, 24)
-      let target = existing?.filePath ?? join(this.layout.papers, safeOutputBasename(selected.path))
-      const initialRelative = portableRelativePath(relative(this.layout.root, target))
-      if (!existing && (selected.snapshot || (await exists(target) &&
-        !await this.recoveredCommit(initialRelative, archiveKey, selected.sha256)))) {
-        target = join(this.layout.papers, `${token}-${safeOutputBasename(selected.path)}`)
-      }
-      const targetRelative = portableRelativePath(relative(this.layout.root, target))
-      const recovered = await this.recoveredCommit(targetRelative, archiveKey, selected.sha256)
-      if (recovered) {
-        this.finishItem(item, paper, record, target, selected.sha256, recovered.revision, recovered.missingAssets)
-        return
+      let target = existing?.filePath ?? join(this.layout.papers, name)
+      for (let n = 2; await exists(target); n++) {
+        const targetRelative = portableRelativePath(relative(this.layout.root, target))
+        const recovered = await this.recoveredCommit(targetRelative, archiveKey, selected.sha256)
+        if (recovered) {
+          item.supplementary = recovered.supplementaryResult
+          this.finishItem(item, paper, record, target, selected.sha256, recovered.revision, recovered.missingAssets)
+          return
+        }
+        if (existing) break
+        target = join(this.layout.papers, numbered(name, n))
       }
 
-      const revision = await this.archive(target, raw, paper, assets, missing, selected, archiveKey, token, existing?.id ?? null)
+      let delivery: SupplementaryDelivery | null = null
+      if (run.mode === 'all') {
+        try {
+          delivery = await readSupplementary(staging, run.engineRunId, record, doi)
+        } catch (error) {
+          item.errorCode = error instanceof LitRootError ? error.code : 'invalid_diagnostics'
+          item.reason = [item.reason, errorMessage(error)].filter(Boolean).join('\n')
+          delivery = { files: [], result: { status: 'failed', downloaded: 0, missing: 0 } }
+        }
+        item.supplementary = delivery.result
+      }
+      const revision = await this.archive(target, refreshId, delivery, {
+        raw, paper, assets, missingAssets: missing, archiveKey, sourceSha256: selected.sha256
+      })
       this.finishItem(item, paper, record, target, selected.sha256, revision, missing)
     } catch (error) {
       item.acceptance = item.state = 'failed'
+      if (run.mode !== 'body') item.supplementary = { status: 'failed', downloaded: 0, missing: 0 }
       item.errorCode = error instanceof LitRootError ? error.code : 'archive_commit_failed'
       item.reason = errorMessage(error)
     }
@@ -155,14 +195,14 @@ export class FetchAcceptance {
   ): void {
     let overall = record.acceptance ?? (paper.hasFulltext ? 'complete' : 'limited')
     if (!paper.hasFulltext && ['complete', 'degraded'].includes(overall)) overall = 'limited'
-    if (overall === 'complete' && missing > 0) overall = 'degraded'
+    if (overall === 'complete' && (missing > 0 || (item.supplementary && !['complete', 'empty'].includes(item.supplementary.status)))) overall = 'degraded'
     item.outputPath = path
     item.outputSha256 = sourceHash
     item.archivedSha256 = revision
     item.acceptance = item.state = overall
     item.reason = missing > 0
-      ? [record.reason, `正文已保存，但 ${missing} 个图片资产缺失、越界或为远程资源，已阻止加载。`].filter(Boolean).join('\n')
-      : record.reason
+      ? [item.reason, `正文已保存，但 ${missing} 个图片资产缺失、越界或为远程资源，已阻止加载。`].filter(Boolean).join('\n')
+      : item.reason
   }
 
   private async selectMarkdown(staging: string, record: ParsedTerminalRecord) {
@@ -221,24 +261,36 @@ export class FetchAcceptance {
   }
 
   private async archive(
-    target: string, raw: string, paper: ParsedPaperMarkdown, assets: Map<string, string>, missingAssets: number,
-    selected: { path: string; sha256: string; snapshot: boolean }, archiveKey: string, token: string, refreshId: string | null
+    target: string, refreshId: string | null, delivery: SupplementaryDelivery | null,
+    body?: { raw: string; paper: ParsedPaperMarkdown; assets: Map<string, string>; missingAssets: number; archiveKey: string; sourceSha256: string }
   ): Promise<string> {
+    const targetRelative = portableRelativePath(relative(this.layout.root, target))
+    const previous = refreshId ? await readFetchedMetadata(this.layout.metadata, targetRelative) : null
+    const detail = refreshId ? this.database.get(refreshId) : null
+    if (refreshId && (!detail || await canonicalFileInside(this.layout.papers, target) !== target ||
+      await fileHash(target) !== detail.markdownRevision)) throw new Error('原正文已变更，请重新扫描。')
+    const obsolete = body && refreshId
+      ? await unsharedImages(this.layout.papers, this.database, refreshId, target, previous?.assets ?? [])
+      : new Set<string>()
+    const oldFiles = new Map<string, SupplementaryFile>()
+    for (const entry of previous?.supplementary ?? []) {
+      const path = await verifiedSupplementary(this.layout.papers, target, entry)
+      if (path) oldFiles.set(path, entry)
+    }
     const backupDir = await mkdtemp(join(this.layout.temporary, 'archive-'))
     const changes: Array<{ path: string; backup: string | null }> = []
     let keepBackup = false
     const replacements = new Map<string, string>()
     const digests: Array<{ source: string; archived: string; sourceSha256: string; archivedSha256: string }> = []
-    const targetRelative = portableRelativePath(relative(this.layout.root, target))
     const stage = async (path: string, replace: boolean): Promise<string | null> => {
       const parent = dirname(path)
       let ancestor = parent
       while (!await exists(ancestor)) ancestor = dirname(ancestor)
-      if (!isPathInside(this.layout.root, await canonicalDirectory(ancestor))) {
+      if (!isPathInside(this.layout.root, ancestor) || await canonicalDirectory(ancestor) !== ancestor) {
         throw new Error(`归档目录越出项目：${path}`)
       }
       await mkdir(parent, { recursive: true })
-      if (!isPathInside(this.layout.root, await canonicalDirectory(parent))) {
+      if (await canonicalDirectory(parent) !== parent) {
         throw new Error(`归档目录越出项目：${path}`)
       }
       if (!replace || !await exists(path)) return null
@@ -248,55 +300,85 @@ export class FetchAcceptance {
       await atomicCopyFile(existing, backup, false)
       return backup
     }
+    const publish = async (path: string, content: string | { file: string }, replace: boolean) => {
+      const backup = await stage(path, replace)
+      if (typeof content === 'string') await atomicWriteFile(path, content, replace)
+      else await atomicCopyFile(content.file, path, replace)
+      changes.push({ path, backup })
+    }
+    const destination = async (directory: string, name: string) => {
+      let path = join(dirname(target), directory, name)
+      for (let n = 2; !obsolete.has(path) && await exists(path); n++) {
+        path = join(dirname(target), directory, numbered(name, n))
+      }
+      return path
+    }
     try {
-      for (const [source, file] of assets) {
-        const original = candidateAssetPath(target, source)
-        let destination = original
-        if (selected.snapshot || refreshId || !destination || !isPathInside(this.layout.papers, destination) || await exists(destination)) {
-          const name = [...basename(file).replace(/[^\p{L}\p{N}._-]+/gu, '-')].slice(-60).join('')
-          const imageId = sha256(`${archiveKey}\0${selected.sha256}`).slice(0, 16)
-          const replacement = `assets/${token}/${imageId}/${digests.length + 1}-${encodeURIComponent(name)}`
-          destination = candidateAssetPath(target, replacement)!
-          replacements.set(source, replacement)
+      const imageDirectory = companion(target, 'assets')
+      const images = new Map<string, string>()
+      for (const [source, file] of body?.assets ?? []) {
+        let path = images.get(file)
+        if (!path) {
+          path = await destination(imageDirectory, basename(file))
+          await publish(path, { file }, obsolete.delete(path))
+          images.set(file, path)
         }
-        await stage(destination, false)
-        const hash = createHash('sha256')
-        const chunks = async function* (): AsyncGenerator<Buffer> {
-          for await (const chunk of createReadStream(file)) {
-            hash.update(chunk)
-            yield chunk
-          }
-        }
-        await atomicWriteFile(destination, chunks(), false)
-        changes.push({ path: destination, backup: null })
-        const digest = hash.digest('hex')
-        digests.push({ source, archived: replacements.get(source) ?? source, sourceSha256: digest, archivedSha256: digest })
+        const archived = localLink(imageDirectory, basename(path))
+        const digest = await fileHash(path)
+        replacements.set(source, archived)
+        digests.push({ source, archived, sourceSha256: digest, archivedSha256: digest })
       }
 
-      const body = rewriteMarkdownImages(paper.body, replacements)
-      const archived = replacements.size ? raw.slice(0, raw.length - paper.body.length) + body : raw
-      const revision = sha256(archived)
+      const supplementary: SupplementaryFile[] = []
+      const directory = companion(target, 'supplementary')
+      for (const file of delivery?.files ?? []) {
+        const matched = [...oldFiles].find(([, old]) => file.sourceUrlSha256
+          ? old.sourceUrlSha256 === file.sourceUrlSha256 : old.sha256 === file.sha256)
+        const path = matched?.[0] ?? await destination(directory, basename(file.path))
+        if (matched?.[1].sha256 !== file.sha256) {
+          await publish(path, { file: file.path }, Boolean(matched))
+          if (await fileHash(path) !== file.sha256) throw new Error('归档补充材料校验失败。')
+        }
+        oldFiles.delete(path)
+        supplementary.push({ ...file, path: portableRelativePath(relative(dirname(target), path)) })
+      }
+      if (delivery && ['complete', 'empty'].includes(delivery.result.status)) {
+        for (const path of oldFiles.keys()) obsolete.add(path)
+      } else {
+        supplementary.push(...oldFiles.values())
+      }
+
+      let archived: string | null = null
+      if (body) {
+        const prefix = body.raw.slice(0, body.raw.length - body.paper.body.length)
+        archived = supplementaryLinks(prefix + rewriteMarkdownImages(body.paper.body, replacements),
+          target, supplementary.map((entry) => basename(entry.path)))
+      }
+      const revision = archived === null ? detail!.markdownRevision : sha256(archived)
       const metadata = fetchedMetadataPath(this.layout.metadata, targetRelative)
-      const metadataBackup = await stage(metadata, Boolean(refreshId))
-      await atomicWriteFile(metadata, JSON.stringify({
-        revision, metadata: paper.metadata, verifiedUrl: paper.verifiedUrl,
-        archiveKey, sourceSha256: selected.sha256, missingAssets, assets: digests
+      const base = body ? {
+        metadata: body.paper.metadata, verifiedUrl: body.paper.verifiedUrl,
+        archiveKey: body.archiveKey, sourceSha256: body.sourceSha256, missingAssets: body.missingAssets, assets: digests
+      } : previous?.revision === revision ? previous : {
+        metadata: detail!.fetchedMetadata, verifiedUrl: this.database.reference(refreshId!)!.verifiedUrl,
+        archiveKey: '', sourceSha256: revision, assets: previous?.assets ?? []
+      }
+      await publish(metadata, JSON.stringify({
+        ...base, revision, supplementary, supplementaryResult: delivery?.result ?? null
       }), Boolean(refreshId))
-      changes.push({ path: metadata, backup: metadataBackup })
-      const markdownBackup = await stage(target, Boolean(refreshId))
-      await atomicWriteFile(target, archived, Boolean(refreshId))
-      changes.push({ path: target, backup: markdownBackup })
+      if (archived !== null) await publish(target, archived, Boolean(refreshId))
       await this.scanner.scan()
-      if (this.database.indexedRevision(targetRelative) !== revision ||
+      if (this.database.issueAtPath(targetRelative) || this.database.indexedRevision(targetRelative) !== revision ||
         (refreshId && this.database.idAtPath(targetRelative) !== refreshId)) {
         throw new LitRootError('archive_index_failed', this.database.issueAtPath(targetRelative) ?? '归档正文未进入索引。')
       }
+      await removeFiles(this.layout.papers, obsolete)
       return revision
     } catch (error) {
       try {
         for (const change of changes.reverse()) {
           if (change.backup) await atomicCopyFile(change.backup, change.path)
-          else await unlink(change.path)
+          else await removeFiles(this.layout.papers, [change.path])
         }
       } catch (rollbackError) {
         keepBackup = true

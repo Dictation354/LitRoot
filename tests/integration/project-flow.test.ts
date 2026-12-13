@@ -1,3 +1,4 @@
+import { sha256 } from '../../src/service/identity.js'
 import { mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -357,8 +358,8 @@ describe('project lifecycle', () => {
     await project.writeNote('paper', 'Keep this note.', note.revision, a.id)
     const sidecar = fetchedMetadataPath(layout.metadata, a.relativePath)
     await writeFile(sidecar, JSON.stringify({
-      revision: 'x', metadata: {}, verifiedUrl: null, archiveKey: 'k', sourceSha256: 's', missingAssets: 0,
-      assets: [{ source: 'assets/tok/id1/1-own.png', archived: 'assets/tok/id1/1-own.png', sourceSha256: 'h', archivedSha256: 'h' }]
+      revision: project.getPaper(a.id)!.markdownRevision, metadata: project.getPaper(a.id)!.fetchedMetadata, verifiedUrl: null, archiveKey: 'k', sourceSha256: 's', missingAssets: 0,
+      assets: [{ source: 'assets/tok/id1/1-own.png', archived: 'assets/tok/id1/1-own.png', sourceSha256: 'h', archivedSha256: sha256(png) }]
     }))
 
     const result = await project.deletePapers([a.id])
@@ -417,14 +418,16 @@ describe('project lifecycle', () => {
       approvedConflicts: []
     })
     expect(imageResult).toMatchObject({ papers: 1, images: 1, failures: [] })
-    await expect(readFile(join(imageDestination, 'papers', 'assets', 'figure.png'))).resolves.toHaveLength(8)
+    await expect(readFile(join(imageDestination, 'papers', 'paper_assets', 'figure.png'))).resolves.toHaveLength(8)
+    await expect(readFile(join(imageDestination, 'papers', 'paper.md'), 'utf8')).resolves.toContain('paper_assets/figure.png')
+    await expect(readFile(join(projectPath, 'papers', 'paper.md'), 'utf8')).resolves.toBe(raw)
     await expect(project.planExport({
       projectId: project.layout.id,
       paperIds: [paper.id],
       destination: imageDestination,
       includeImages: true
     })).resolves.toMatchObject({
-      conflicts: ['papers/assets/figure.png', 'papers/paper.md']
+      conflicts: ['papers/paper_assets/figure.png', 'papers/paper.md']
     })
 
     const unsafeDestination = join(sandbox, 'unsafe-export')
@@ -440,4 +443,58 @@ describe('project lifecycle', () => {
     })).rejects.toMatchObject({ code: 'unsafe_export_target' })
     await project.close()
   })
+})
+
+it('migrates only the refreshed legacy paper and preserves shared and user files', async () => {
+  const { projectPath, layout, project } = await fixture()
+  const legacy = 'assets/old/batch'
+  const dir = join(layout.papers, legacy)
+  await mkdir(dir, { recursive: true })
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+  const files = ['1-old.png', '2-shared.png']
+  for (const name of [...files, 'mine.png']) await writeFile(join(dir, name), png)
+  const doi = '10.5555/legacy'
+  const original = paperMarkdown({ doi, body: files.map((name) => `![figure](${legacy}/${name})`).join('\n') })
+  const path = await writePaper(projectPath, 'legacy.md', original)
+  await writePaper(projectPath, 'other.md', paperMarkdown({ doi: '10.5555/other', body: `![shared](${legacy}/2-shared.png)` }))
+  await project.start()
+  try {
+    const paper = project.search({ projectId: layout.id }).items.find((item) => item.doi === doi)!
+    const sidecar = fetchedMetadataPath(layout.metadata, paper.relativePath)
+    await writeFile(sidecar, JSON.stringify({
+      revision: sha256(original), metadata: project.getPaper(paper.id)!.fetchedMetadata,
+      verifiedUrl: null, archiveKey: 'legacy', sourceSha256: sha256(original),
+      assets: files.map((name) => ({
+        source: name.slice(2), archived: `${legacy}/${name}`, sourceSha256: sha256(png), archivedSha256: sha256(png)
+      }))
+    }))
+    await project.scan()
+    expect(await readFile(path, 'utf8')).toBe(original)
+    const destination = join(projectPath, 'export')
+    await mkdir(destination)
+    await project.exportPapers({
+      projectId: layout.id, paperIds: [paper.id], destination, includeImages: true, approvedConflicts: []
+    })
+    const exported = await readFile(join(destination, 'papers', 'legacy.md'), 'utf8')
+    expect(exported).toContain('legacy_assets/old.png')
+    expect(exported).toContain('legacy_assets/shared.png')
+    expect(await readFile(path, 'utf8')).toBe(original)
+    await project.updateMetadata({ projectId: layout.id, paperId: paper.id, patch: { title: 'My correction' } })
+    const note = await project.readNote('paper', paper.id)
+    await project.writeNote('paper', 'My note', note.revision, paper.id)
+    const request = { projectId: layout.id, refreshPaperId: paper.id }
+    const failed = await project.fetch.create({ ...request, inputs: [doi + ' missing asset'] })
+    await waitFor(() => project.fetch.get(failed.id).state === 'completed')
+    expect(await readFile(path, 'utf8')).toBe(original)
+    expect(await readFile(join(dir, files[0]!))).toEqual(png)
+    const fresh = await project.fetch.create({ ...request, inputs: [doi + ' local asset'] })
+    await waitFor(() => project.fetch.get(fresh.id).state === 'completed')
+    expect(project.getPaper(paper.id)).toMatchObject({
+      title: 'My correction', relativePath: 'papers/legacy.md', assetPaths: ['legacy_assets/figure.png']
+    })
+    expect((await project.readNote('paper', paper.id)).content).toBe('My note')
+    expect((await readdir(dir)).sort()).toEqual(['2-shared.png', 'mine.png'])
+  } finally {
+    await project.close()
+  }
 })

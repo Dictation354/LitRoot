@@ -38,6 +38,7 @@ const paper: PaperDetail = {
   overrides: {},
   markdown: '# Paper',
   markdownRevision: 'revision',
+  supplementaryFiles: ['Data.xlsx'],
   assetPaths: []
 }
 
@@ -73,6 +74,18 @@ afterEach(async () => {
   await act(async () => root.unmount())
   container.remove()
   delete window.litroot
+})
+
+it('locates a registered attachment through the reader information panel', async () => {
+  const revealSupplementary = vi.fn()
+  window.litroot = transportFor({ papers: { revealSupplementary } } as unknown as LitRootBridge)
+  await act(async () => root.render(
+    <MetadataEditor projectId={projectId} paper={paper} onChange={vi.fn()} onLocatePaper={vi.fn()} />
+  ))
+  const file = container.querySelector<HTMLButtonElement>('.metadata-supplementary button')!
+  expect(file.textContent).toContain('Data.xlsx')
+  await act(async () => file.click())
+  expect(revealSupplementary).toHaveBeenCalledWith(projectId, paperId, 'Data.xlsx')
 })
 
 describe('structured renderer errors', () => {

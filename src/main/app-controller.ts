@@ -200,9 +200,11 @@ export class AppController {
     return this.clientFor(projectId).then((client) => client.markPaperOpened(projectId, paperId))
   }
 
-  async paperHostPath(projectId: string, paperId: string): Promise<string> {
+  async paperHostPath(projectId: string, paperId: string, filename?: string): Promise<string> {
     const connection = this.connection(projectId)
-    const paper = await (await this.runtimes.client(connection.runtime)).getPaper(projectId, paperId)
+    const client = await this.runtimes.client(connection.runtime)
+    const paper = filename === undefined ? await client.getPaper(projectId, paperId)
+      : await client.supplementaryPath(projectId, paperId, filename)
     const relativePath = posix.normalize(paper.relativePath.replaceAll('\\', '/'))
     if (
       relativePath === '..' || relativePath.startsWith('../') || posix.isAbsolute(relativePath) ||
@@ -218,11 +220,12 @@ export class AppController {
     window: BrowserWindow,
     projectId: string,
     paperIds: string[],
-    includeImages: boolean
+    includeImages: boolean,
+    includeSupplementary = false
   ): Promise<PaperExportResult | null> {
     const connection = this.connection(projectId)
     const selected = await dialog.showOpenDialog(window, {
-      title: includeImages ? '导出文本和图片' : '导出文本',
+      title: includeSupplementary ? '导出文本、图片和补充材料' : includeImages ? '导出文本和图片' : '导出文本',
       buttonLabel: '导出到此目录',
       properties: ['openDirectory', 'createDirectory']
     })
@@ -230,7 +233,7 @@ export class AppController {
     if (selected.canceled || !hostDestination) return null
     const destination = await this.runtimes.toServicePath(connection.runtime, hostDestination)
     const client = await this.runtimes.client(connection.runtime)
-    const request = { projectId, paperIds, destination, includeImages }
+    const request = { projectId, paperIds, destination, includeImages, includeSupplementary }
     const plan = await client.planExport(request)
     if (plan.conflicts.length > 0) {
       const preview = plan.conflicts.slice(0, 20).join('\n')

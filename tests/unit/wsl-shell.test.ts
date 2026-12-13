@@ -45,7 +45,7 @@ describe('WSL login-shell launcher', () => {
 describe('WSL diagnostic output', () => {
   it('removes WSL encoding artifacts and selects the command output line', () => {
     expect(cleanWslOutput('\0warning\r\nvalue\r\n')).toBe('warning\nvalue')
-    expect(lastOutputLine('shell startup message\npaper-fetch 5.3.1\n')).toBe('paper-fetch 5.3.1')
+    expect(lastOutputLine('shell startup message\npaper-fetch 8.5.0\n')).toBe('paper-fetch 8.5.0')
   })
 
   it('finds a Node version after noisy shell startup output', () => {
