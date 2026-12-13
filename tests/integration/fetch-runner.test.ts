@@ -31,7 +31,12 @@ async function fixture(withPaper: boolean | readonly string[] = false) {
 }
 
 async function terminal(project: LitRootProject, runId: string) {
-  await waitFor(() => ['completed', 'cancelled', 'interrupted'].includes(project.fetch.get(runId).state), 10_000)
+  await waitFor(async () => {
+    const run = project.fetch.get(runId)
+    if (!['completed', 'cancelled', 'interrupted'].includes(run.state)) return false
+    const stored = fetchRunSchema.parse(JSON.parse(await readFile(run.manifestPath, 'utf8')))
+    return stored.state === run.state && stored.finishedAt === run.finishedAt
+  }, 10_000)
   return project.fetch.get(runId)
 }
 
