@@ -13,6 +13,7 @@ import { bridge, errorMessage } from './bridge'
 import { CommandPalette, type PaletteAction } from './CommandPalette'
 import { DraftsDialog } from './DraftsDialog'
 import { ReaderErrorBoundary } from './ErrorBoundary'
+import { FeedCategoriesDialog } from './FeedCategories'
 import { AddFeedDialog, FeedInbox } from './FeedInbox'
 import { MarkdownReader } from './MarkdownReader'
 import { PaperTitleHeader } from './PaperTitleHeader'
@@ -136,6 +137,7 @@ function WorkspaceApp() {
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('metadata')
   const [removingProject, setRemovingProject] = useState(false)
   const [projectDialog, setProjectDialog] = useState(false)
+  const [trackingFeed, setTrackingFeed] = useState<FeedSubscription | null>(null)
   const [feedDialog, setFeedDialog] = useState(false)
   const [fetchDialog, setFetchDialog] = useState(false)
   const [focusFetchRunId, setFocusFetchRunId] = useState<string | null>(null)
@@ -609,6 +611,7 @@ function WorkspaceApp() {
             position={feedMenu.position}
             onClose={() => setFeedMenu(null)}
             onRefresh={(feed) => { void bridge().feeds.refresh(feed.id).catch((error) => reportError(errorMessage(error))) }}
+            onSetCategories={setTrackingFeed}
             onMarkAllRead={(feed) => {
               void bridge().feeds.markRead({ subscriptionId: feed.id, allUnread: true, read: true })
                 .catch((error) => reportError(errorMessage(error)))
@@ -655,6 +658,7 @@ function WorkspaceApp() {
             selectProject(project.id)
           }}
         />
+        {trackingFeed && <FeedCategoriesDialog feed={trackingFeed} onClose={() => setTrackingFeed(null)} />}
         <AddFeedDialog
           open={feedDialog}
           onClose={() => setFeedDialog(false)}

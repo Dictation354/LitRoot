@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import type {
   CreateFetchRunRequest,
   AddFeedRequest,
+  SetFeedCategoriesRequest,
   FeedItemsRequest,
   JournalSearchRequest,
   MarkFeedReadRequest,
@@ -288,6 +289,7 @@ export class AppController {
   }
 
   addFeed(request: AddFeedRequest) { return this.feeds.add(request) }
+  setFeedCategories(request: SetFeedCategoriesRequest) { return this.feeds.setCategories(request) }
   cancelAddFeed(requestId: string) { return this.feeds.cancelAdd(requestId) }
   searchJournals(request: JournalSearchRequest) { return this.feeds.searchJournals(request) }
   listFeeds() { return this.feeds.list() }

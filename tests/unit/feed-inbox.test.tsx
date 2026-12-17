@@ -12,6 +12,8 @@ import type {
   LitRootBridge,
   ProjectSummary
 } from '../../src/shared/contracts.js'
+import { FeedCategoriesDialog } from '../../src/renderer/src/FeedCategories.js'
+import { categories, fields } from '../../src/shared/feed-categories.js'
 import { AddFeedDialog, FeedInbox } from '../../src/renderer/src/FeedInbox.js'
 import { transportFor } from '../renderer-transport.js'
 
@@ -20,6 +22,8 @@ const subscription: FeedSubscription = {
   issn: '0034-4257',
   issns: ['0034-4257', '1879-0704'],
   title: 'Example Journal',
+  categoryIds: null,
+  pendingCount: 0,
   unreadCount: 2,
   lastCheckedAt: null,
   lastSuccessfulAt: null,
@@ -29,13 +33,13 @@ const subscription: FeedSubscription = {
 const items: FeedItem[] = [
   {
     id: 'feeditem_bbbbbbbbbbbbbbbbbbbbbbbb', subscriptionId: subscription.id,
-    sourceTitle: subscription.title, title: 'DOI paper', authors: ['One'], summary: 'First',
+    matchedTopics: [], sourceTitle: subscription.title, title: 'DOI paper', authors: ['One'], summary: 'First',
     doi: '10.1234/first', url: 'https://example.org/first', publishedAt: '2026-09-01',
     discoveredAt: '2026-09-01T00:00:00.000Z', readAt: null
   },
   {
     id: 'feeditem_cccccccccccccccccccccccc', subscriptionId: subscription.id,
-    sourceTitle: subscription.title, title: 'URL paper', authors: ['Two'], summary: 'Second',
+    matchedTopics: [], sourceTitle: subscription.title, title: 'URL paper', authors: ['Two'], summary: 'Second',
     doi: '', url: 'https://example.org/second', publishedAt: null,
     discoveredAt: '2026-08-31T00:00:00.000Z', readAt: null
   }
@@ -549,4 +553,102 @@ it('opens a created fetch even when marking read fails, and does not refetch on 
   expect(create).toHaveBeenCalledTimes(1)
   expect(onFetchCreated).toHaveBeenCalledWith(projects[0]!.id, 'created-run')
   expect(onMessage).toHaveBeenCalledWith('任务已创建，但标记已读失败；请在雷达中重试标记。')
+})
+
+describe('Journal tracking categories', () => {
+  function button(text: string) {
+    return [...container.querySelectorAll('button')].find((item) =>
+      item.textContent === text || item.getAttribute('aria-label') === text)!
+  }
+
+  function check(text: string) {
+    return [...container.querySelectorAll('label')].find((label) =>
+      label.textContent.startsWith(text))!.querySelector('input')!
+  }
+
+  async function click(element: HTMLElement) {
+    await act(async () => element.click())
+  }
+
+  it('includes all three levels with bilingual names and renders only expanded branches', async () => {
+    expect(fields).toHaveLength(26)
+    expect(fields.flatMap((field) => field.children)).toHaveLength(252)
+    expect([...categories.values()].filter(({ id }) => id.startsWith('T'))).toHaveLength(4516)
+    expect([...categories.values()].every(({ name, english }) => /[一-鿿]/.test(name) && english)).toBe(true)
+    const setCategories = vi.fn(async () => undefined)
+    window.litroot = transportFor({ feeds: { setCategories } } as unknown as LitRootBridge)
+    await act(async () => root.render(<FeedCategoriesDialog feed={subscription} onClose={vi.fn()} />))
+    expect(check('不分类').checked).toBe(true)
+    await click(check('按分类'))
+    expect(button('保存').disabled).toBe(true)
+    expect(container.querySelectorAll('.category-row')).toHaveLength(26)
+    await click(check('全选'))
+    await click(button('清空选择'))
+    expect(button('保存').disabled).toBe(true)
+    await click(check('全选'))
+    await click(button('展开环境科学'))
+    expect(check('生态学').checked).toBe(true)
+    await click(button('展开生态学'))
+    await click(check('农业中的遥感'))
+    for (const label of ['生态学', '环境科学', '全选']) expect(check(label).indeterminate).toBe(true)
+    expect(check('医学').checked).toBe(true)
+    await click(check('生态学'))
+    expect(check('全选').checked).toBe(true)
+    await click(button('保存'))
+    expect(setCategories).toHaveBeenCalledWith({ subscriptionId: subscription.id, categoryIds: fields.map(({ id }) => id) })
+  })
+
+  it('selects just the bilingual search results while preserving choices in other fields', async () => {
+    const setCategories = vi.fn(async () => undefined)
+    window.litroot = transportFor({ feeds: { setCategories } } as unknown as LitRootBridge)
+    const feed = { ...subscription, categoryIds: ['27'] }
+    await act(async () => root.render(<FeedCategoriesDialog feed={feed} onClose={vi.fn()} />))
+    const input = container.querySelector<HTMLInputElement>('input[type="search"]')!
+    await enter(input, 'rEmOtE sEnSing')
+    expect(container.querySelectorAll('.category-row').length).toBeGreaterThan(1)
+    await click(check('全选搜索结果'))
+    await enter(input, '农业中的遥感')
+    expect(check('农业中的遥感').checked).toBe(true)
+    await click(check('全选搜索结果'))
+    await enter(input, '')
+    expect(check('医学').checked).toBe(true)
+    expect(check('环境科学').indeterminate).toBe(true)
+    await click(button('保存'))
+    expect(setCategories).toHaveBeenCalledWith({
+      subscriptionId: feed.id, categoryIds: ['T11164', 'T11061', 'T11312', '27', 'T13890']
+    })
+  })
+
+  it('disables adding a journal until a category is chosen and sends compact parent IDs', async () => {
+    const candidate = { displayName: subscription.title, issn: subscription.issn, issns: subscription.issns, publisher: null }
+    const add = vi.fn(async () => subscription)
+    window.litroot = transportFor({ feeds: {
+      add, searchJournals: async () => ({ candidates: [candidate] })
+    } } as unknown as LitRootBridge)
+    await act(async () => root.render(<AddFeedDialog open onClose={vi.fn()} onAdded={vi.fn()} />))
+    await enter(container.querySelector('input')!, subscription.title)
+    await click(button('搜索期刊'))
+    await click(check('按分类'))
+    const result = container.querySelector<HTMLButtonElement>('.journal-result')!
+    expect(result.disabled).toBe(true)
+    await click(button('展开环境科学'))
+    await click(check('生态学'))
+    await click(check('计算机科学'))
+    await click(result)
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ categoryIds: ['17', '2303'] }))
+  })
+
+  it('shows the filter, pending count and matching paths in the reading pane', async () => {
+    const feed = { ...subscription, categoryIds: ['23'], pendingCount: 3 }
+    const paper = { ...items[0], matchedTopics: [['23', '2303', 'T10111']] }
+    window.litroot = transportFor({ feeds: {
+      items: async () => ({ items: [paper], total: 1 }), markRead: vi.fn()
+    } } as unknown as LitRootBridge)
+    await act(async () => root.render(<FeedInbox scope={feed.id} feeds={[feed]} projects={projects}
+      event={null} onFetchCreated={vi.fn()} onMessage={vi.fn()} />))
+    expect(container.textContent).toContain('追踪分类 · 环境科学')
+    expect(container.textContent).toContain('3 待分类')
+    await click(container.querySelector<HTMLElement>('.feed-row')!)
+    expect(container.textContent).toContain('环境科学 / 生态学 / 农业中的遥感技术')
+  })
 })

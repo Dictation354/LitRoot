@@ -79,6 +79,7 @@ describe('Crossref parsing and contracts', () => {
     expect(() => markFeedReadRequestSchema.parse({ itemIds: ['feeditem_bad'], read: true })).toThrow()
     expect(() => markFeedReadRequestSchema.parse({ read: true })).toThrow()
     expect(() => journalSearchRequestSchema.parse({ query: ' ' })).toThrow()
+    expect(() => addFeedRequestSchema.parse({ requestId: randomUUID(), issn: '0034-4257', categoryIds: [] })).toThrow()
     expect(() => addFeedRequestSchema.parse({ requestId: randomUUID(), issn: 'not-an-issn' })).toThrow()
     expect(() => addFeedRequestSchema.parse({ requestId: 'bad-id', issn: '0034-4257' })).toThrow()
   })
@@ -414,7 +415,7 @@ describe('Crossref refresh and database', () => {
     service.close()
   })
 
-  it('clears legacy RSS data while migrating to v4 and removes the mapping table', async () => {
+  it('clears legacy RSS data while migrating to v5 and removes the mapping table', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'litroot-feeds-'))
     temporaryDirectories.push(directory)
     const databasePath = join(directory, 'feeds.sqlite3')
@@ -444,7 +445,7 @@ describe('Crossref refresh and database', () => {
     const service = new FeedService(databasePath, vi.fn())
     expect(service.list()).toEqual([])
     const migrated = new DatabaseSync(databasePath)
-    expect((migrated.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(4)
+    expect((migrated.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(5)
     expect(migrated.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'journal_feed_mappings'`).get()).toBeUndefined()
     expect((migrated.prepare('PRAGMA table_info(subscriptions)').all() as Array<{ name: string }>).map((column) => column.name))
       .toContain('issn')
@@ -508,7 +509,7 @@ describe('Crossref refresh and database', () => {
     expect(service.list()[0]?.error).toContain('503')
     expect(service.items(query).total).toBe(2)
     const migrated = new DatabaseSync(databasePath)
-    expect(migrated.prepare('PRAGMA user_version').get()).toMatchObject({ user_version: 4 })
+    expect(migrated.prepare('PRAGMA user_version').get()).toMatchObject({ user_version: 5 })
     const checkpoint = migrated.prepare('SELECT index_checkpoint_at FROM subscriptions WHERE id = ?')
     expect(checkpoint.get(subscriptionId)).toMatchObject({ index_checkpoint_at: null })
 
@@ -694,5 +695,134 @@ describe('Crossref refresh and database', () => {
     await vi.advanceTimersByTimeAsync(15_500)
     await rejected
     service.close()
+  })
+})
+
+describe('OpenAlex tracking', () => {
+  const ecology = {
+    id: 'https://openalex.org/T10111', score: 0.001,
+    field: { id: 'https://openalex.org/fields/23' },
+    subfield: { id: 'https://openalex.org/subfields/2303' }
+  }
+  const geology = {
+    id: 'https://openalex.org/T10001',
+    field: { id: 'https://openalex.org/fields/19' },
+    subfield: { id: 'https://openalex.org/subfields/1906' }
+  }
+  const other = {
+    id: 'https://openalex.org/T10002',
+    field: { id: 'https://openalex.org/fields/31' },
+    subfield: { id: 'https://openalex.org/subfields/3107' }
+  }
+
+  it('filters all views by any topic, preserving hidden unread items and saved choices across restarts', async () => {
+    const { service, databasePath } = await serviceAndPath()
+    const lookup = vi.fn(async () => Response.json({ results: [
+      { doi: 'https://doi.org/10.1234/PAPER.1', topics: [other, ecology, geology] },
+      { doi: '10.1234/paper.2', topics: [other] },
+      { doi: '10.1234/paper.3', topics: [geology] },
+      { doi: '10.1234/paper.4', topics: [] }
+    ] }))
+    vi.stubGlobal('fetch', vi.fn(async (url: URL) => {
+      if (url.hostname === 'api.openalex.org') return lookup()
+      if (url.pathname.startsWith('/journals/')) return journalResponse()
+      return worksResponse([work(1), work(2), work(3), work(4), work(5)])
+    }))
+    const categoryIds = ['1906', 'T10111']
+    const subscription = await service.add({ requestId: randomUUID(), issn: '0034-4257', categoryIds })
+    const subscriptionId = subscription.id
+    expect(subscription).toMatchObject({ categoryIds, pendingCount: 2, unreadCount: 2 })
+    expect(service.items({ subscriptionId, limit: 1, offset: 1 })).toMatchObject({ total: 2 })
+    expect(service.items({}).items.find((item) => item.title === 'Paper 1')?.matchedTopics)
+      .toEqual([['23', '2303', 'T10111'], ['19', '1906', 'T10001']])
+    service.markRead({ subscriptionId, allUnread: true, read: true })
+    await service.close()
+
+    const reopened = new FeedService(databasePath, vi.fn())
+    expect(reopened.list()[0]).toMatchObject({ categoryIds, pendingCount: 2, unreadCount: 0 })
+    reopened.setCategories({ subscriptionId, categoryIds: ['23'] })
+    expect(reopened.items({}).items.map((item) => item.title)).toEqual(['Paper 1'])
+    expect(reopened.items({}).items[0]?.readAt).toBeTruthy()
+    reopened.setCategories({ subscriptionId, categoryIds: ['31'] })
+    expect(reopened.list()[0]?.unreadCount).toBe(1)
+    reopened.markRead({ allUnread: true, read: true })
+    reopened.setCategories({ subscriptionId, categoryIds: null })
+    expect(reopened.list()[0]).toMatchObject({ categoryIds: null, pendingCount: 0, unreadCount: 2 })
+    expect(reopened.items({}).total).toBe(5)
+    expect(reopened.items({}).items.every((item) => !item.matchedTopics.length)).toBe(true)
+    await reopened.close()
+  })
+
+  it('batches at 50, keeps Crossref progress on failure and retries only unclassified DOIs', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-20T12:00:00Z'))
+    const { service } = await serviceAndPath()
+    const queries: string[][] = []
+    let syncs = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: URL) => {
+      if (url.pathname.startsWith('/journals/')) return journalResponse()
+      if (url.hostname === 'api.crossref.org') {
+        syncs++
+        if (syncs === 1) return worksResponse(Array.from({ length: 51 }, (_, i) => work(i + 1)))
+        return worksResponse(syncs === 2 ? [work(1), work(52)] : [])
+      }
+      const batch = url.searchParams.get('filter')!.slice(4).split('|')
+      queries.push(batch)
+      if (queries.length === 2 || queries.length === 3) return new Response('', { status: 503 })
+      return Response.json({ results: batch.map((doi) => ({ doi, topics: [ecology] })) })
+    }))
+    const adding = service.add({ requestId: randomUUID(), issn: '0034-4257', categoryIds: ['23'] })
+    await vi.advanceTimersByTimeAsync(350)
+    const feed = await adding
+    expect(feed).toMatchObject({ unreadCount: 50, pendingCount: 1 })
+    expect(queries.map((batch) => batch.length)).toEqual([50, 1])
+    const refreshing = service.refresh(feed.id)
+    await vi.advanceTimersByTimeAsync(350)
+    expect(await refreshing).toMatchObject({ unreadCount: 50, pendingCount: 2, error: null })
+    expect(queries[2]?.sort()).toEqual(['10.1234/paper.51', '10.1234/paper.52'])
+    vi.setSystemTime(new Date(Date.now() + DAY_MS))
+    service.start()
+    await vi.advanceTimersByTimeAsync(350)
+    expect(queries[3]?.sort()).toEqual(queries[2])
+    expect(service.list()[0]).toMatchObject({ unreadCount: 52, pendingCount: 0 })
+    await service.close()
+  })
+
+  it('migrates v4 without touching the checkpoint or read state, and distinguishes all fields from no filter', async () => {
+    const { service, databasePath } = await serviceAndPath()
+    const fetchMock = vi.fn(async (url: URL) => {
+      if (url.pathname.startsWith('/journals/')) return journalResponse()
+      if (url.hostname === 'api.openalex.org') {
+        return Response.json({ results: [{ doi: '10.1234/paper.1', topics: [ecology] }] })
+      }
+      return worksResponse([work(1), work(2)])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { id } = await service.add({ requestId: randomUUID(), issn: '0034-4257' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    service.markRead({ itemIds: [service.items({}).items.find((item) => item.title === 'Paper 1')!.id], read: true })
+    await service.close()
+    const db = new DatabaseSync(databasePath)
+    db.exec(`DROP VIEW visible_items;
+      ALTER TABLE subscriptions DROP COLUMN category_ids;
+      ALTER TABLE items DROP COLUMN topics;
+      PRAGMA user_version = 4;`)
+    const checkpoint = db.prepare('SELECT index_checkpoint_at FROM subscriptions').get()
+    const upgraded = new FeedService(databasePath, vi.fn())
+    expect(db.prepare('PRAGMA user_version').get()).toMatchObject({ user_version: 5 })
+    expect(db.prepare('SELECT index_checkpoint_at FROM subscriptions').get()).toEqual(checkpoint)
+    expect(upgraded.list()[0]).toMatchObject({ categoryIds: null, unreadCount: 1, pendingCount: 0 })
+    expect(upgraded.items({}).total).toBe(2)
+    const all = Array.from({ length: 26 }, (_, i) => String(11 + i))
+    upgraded.setCategories({ subscriptionId: id, categoryIds: all })
+    expect(upgraded.items({}).total).toBe(0)
+    await vi.waitFor(() => expect(upgraded.items({}).total).toBe(1))
+    expect(upgraded.list()[0]).toMatchObject({ categoryIds: all, unreadCount: 0, pendingCount: 1 })
+    expect(upgraded.items({}).items[0]?.readAt).toBeTruthy()
+    upgraded.setCategories({ subscriptionId: id, categoryIds: null })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(upgraded.items({}).total).toBe(2)
+    db.close()
+    await upgraded.close()
   })
 })

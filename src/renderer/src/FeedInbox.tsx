@@ -12,6 +12,7 @@ import type {
   ServiceEvent
 } from '../../shared/contracts'
 import { bridge, errorMessage } from './bridge'
+import { categoryName, CategorySummary, FeedCategories } from './FeedCategories'
 import { FormattedTitle } from './FormattedTitle'
 import { Badge, Kbd } from './ui/Badge'
 import { Button, IconButton } from './ui/Button'
@@ -282,12 +283,15 @@ export function FeedInbox({
   return (
     <div className={`feed-workspace ${detailOpen ? 'detail-open' : ''}`} tabIndex={-1} onKeyDown={onShortcut}>
       <header className="feed-toolbar">
-        <div className="feed-identity">
-          <h1 title={title}>{title}</h1>
-          <span className="feed-counts">
-            <span>{total} 条</span>
-            {unread > 0 && <Badge tone="accent" title="全部未读条目，不受登记时间范围限制">{unread} 未读</Badge>}
-          </span>
+        <div className="feed-heading">
+          <div className="feed-identity">
+            <h1 title={title}>{title}</h1>
+            <span className="feed-counts">
+              <span>{total} 条</span>
+              {unread > 0 && <Badge tone="accent" title="全部未读条目，不受登记时间范围限制">{unread} 未读</Badge>}
+            </span>
+          </div>
+          {source && <CategorySummary feed={source} />}
         </div>
         <div className="feed-toolbar-actions">
           {selected.length > 0 && (
@@ -367,8 +371,10 @@ export function FeedInbox({
           {!loading && items.length === 0 && (
             <EmptyState
               art="inbox"
-              title="这段时间没有文献"
-              description="Crossref 登记的新文献会在刷新期刊后出现。"
+              title={source?.categoryIds ? '这段时间没有匹配的文献' : '这段时间没有文献'}
+              description={source?.categoryIds
+                ? '只显示命中追踪分类的文献。刷新期刊时会补查待分类文献。'
+                : 'Crossref 登记的新文献会在刷新期刊后出现。'}
               actions={days < 30 ? (
                 <Button size="sm" onClick={() => { setDays(30); setPagePosition({ scope, offset: 0 }) }}>查看近 30 天</Button>
               ) : undefined}
@@ -413,6 +419,12 @@ export function FeedInbox({
                 </Button>
               </span>
             </div>
+            {preview.matchedTopics.length > 0 && (
+              <section className="feed-abstract feed-matches">
+                <h3>匹配分类 · 学科 / 子学科 / 研究主题</h3>
+                {preview.matchedTopics.map((path) => <p key={path[2]}>{path.map(categoryName).join(' / ')}</p>)}
+              </section>
+            )}
             <section className="feed-abstract" aria-labelledby="feed-abstract-title">
               <h3 id="feed-abstract-title">摘要</h3>
               <p className="feed-summary">{preview.summary || 'Crossref 没有提供该文献的摘要。'}</p>
@@ -438,6 +450,7 @@ export function AddFeedDialog({ open, onClose, onAdded }: {
   onAdded(feed: FeedSubscription): void
 }) {
   const dialogRef = useModalDialog(open, () => { void dismiss() })
+  const [categoryIds, setCategoryIds] = useState<string[] | null>(null)
   const [input, setInput] = useState('')
   const [message, setMessage] = useState('')
   const [notice, setNotice] = useState('')
@@ -450,6 +463,7 @@ export function AddFeedDialog({ open, onClose, onAdded }: {
 
   useEffect(() => {
     if (!open) {
+      setCategoryIds(null)
       request.current += 1
       setSearching(false)
       setAddingIssn('')
@@ -457,6 +471,11 @@ export function AddFeedDialog({ open, onClose, onAdded }: {
     }
     return () => { request.current += 1; activeAdd.current = null }
   }, [open])
+
+  useLayoutEffect(() => {
+    const target = message || notice ? '.form-message' : '.journal-result'
+    dialogRef.current?.querySelector(target)?.scrollIntoView?.({ block: 'nearest' })
+  }, [candidates, message, notice, dialogRef])
 
   function closeDialog(): void {
     request.current += 1
@@ -524,7 +543,10 @@ export function AddFeedDialog({ open, onClose, onAdded }: {
     setMessage('')
     try {
       const id = crypto.randomUUID()
-      const result = bridge().feeds.add({ requestId: id, issn: candidate.issn, title: candidate.displayName })
+      const result = bridge().feeds.add({
+        requestId: id, issn: candidate.issn, title: candidate.displayName,
+        ...(categoryIds && { categoryIds })
+      })
       activeAdd.current = { id, result, cancelling: false }
       const feed = await result
       if (current !== request.current) return
@@ -560,6 +582,7 @@ export function AddFeedDialog({ open, onClose, onAdded }: {
           />
           <small>在 Crossref 中检索期刊，选择结果即可订阅并回填近期文献。</small>
         </label>
+        <FeedCategories value={categoryIds} onChange={setCategoryIds} disabled={Boolean(addingIssn) || cancelling} />
         {candidates.length > 0 && (
           <div className="journal-results" role="group" aria-label="期刊搜索结果" aria-busy={Boolean(addingIssn)}>
             <span className="journal-results-count">找到 {candidates.length} 本期刊，选择一本添加</span>
@@ -568,7 +591,7 @@ export function AddFeedDialog({ open, onClose, onAdded }: {
                 type="button"
                 className={`journal-result ${addingIssn === candidate.issn ? 'adding' : ''}`}
                 key={`${candidate.issn}-${candidate.displayName}`}
-                disabled={working}
+                disabled={working || categoryIds?.length === 0}
                 onClick={() => void add(candidate)}
               >
                 <strong>{candidate.displayName}</strong>

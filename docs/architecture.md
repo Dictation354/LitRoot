@@ -7,7 +7,7 @@ React renderer
   │ narrow Electron IPC (Zod validation)
   ▼
 Electron main on Windows / Linux / macOS
-  ├── global feeds.sqlite3 + bounded Crossref journal refresher
+  ├── global feeds.sqlite3 + Crossref refresh and optional OpenAlex classification
   │ authenticated HTTP/SSE over random localhost port
   ▼
 single-file service
@@ -23,7 +23,9 @@ single-file service
 
 The renderer never receives a session token, raw filesystem handle, or process primitive. Asset URLs contain only a project ID, paper ID, and Markdown-relative source. Electron authenticates the matching runtime request; the service checks the paper reference and canonical realpath again. Native projects use host paths directly, while WSL projects cross the host boundary only through validated `wslpath` conversions.
 
-Journal Radar forms a separate application-level trust boundary. Electron main connects only to `api.crossref.org`, identifies LitRoot and its maintainer in the User-Agent, and limits request duration and response size. Crossref JSON is validated with Zod; JATS/HTML abstracts are reduced to bounded plain text. ISSN subscriptions and the 30-day radar cache live in `feeds.sqlite3` under Electron `userData`. Crossref `created` time determines the fetch window, browsing ranges, unread counts, and cache expiry. Incremental requests also filter by index time from the last successful checkpoint, bounded by the same 30-day window. Each refresh uses a single UTC cutoff across pages. Startup and hourly checks remove expired entries even when Crossref is unavailable. DOI uniqueness preserves read state during refresh. The renderer receives this data through validated IPC and has no Crossref network or database access.
+Journal Radar forms a separate application-level trust boundary. Electron main connects to `api.crossref.org` and, for filtered subscriptions only, `api.openalex.org`, identifies LitRoot and its maintainer in the User-Agent, and limits request duration and response size. Both responses are validated with Zod. JATS/HTML abstracts are reduced to bounded plain text. ISSN subscriptions and the 30-day radar cache live in `feeds.sqlite3` under Electron `userData`. Crossref `created` time determines the fetch window, browsing ranges, unread counts, and cache expiry. Incremental requests also filter by index time from the last successful checkpoint, bounded by the same 30-day window. Each refresh uses a single UTC cutoff across pages. Startup and hourly checks remove expired entries even when Crossref is unavailable. DOI uniqueness preserves read state during refresh. The renderer receives this data through validated IPC and has no direct access to either API or the database.
+
+Feed schema v5 stores a nullable list of OpenAlex IDs per journal. A null filter follows the whole journal. A complete branch uses its parent ID. The built-in [OpenAlex hierarchy](https://help.openalex.org/data/topics/) includes the original English names and locally translated Chinese labels. Electron looks up up to 50 DOIs per request and caches all returned field, subfield and topic ID paths. The `visible_items` view matches any level of any path and supplies the same rows for browsing, pagination, unread counts and marking all as read. Missing classifications stay pending until a refresh finds topics or the item expires. OpenAlex failures leave the Crossref checkpoint and existing classifications intact.
 
 Native Windows resolves the official `paper-fetch.cmd` installation to its private Python executable and fixed module prefix. Unix targets resolve explicit configuration, the runtime’s `PATH`, and the official Unix user installation in that order. Fetch queries remain direct subprocess arguments with `shell=false`; only WSL uses the fixed `exec "$@"` login-shell trampoline.
 

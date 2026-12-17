@@ -34,6 +34,10 @@ Search the current project by title, author, or words from the text. Use the yea
 
 To follow a journal, add it by name or ISSN under **期刊雷达** (Journal Radar). **最近文献** (Recent papers) shows works first registered with Crossref in the past seven days by default. You can look back up to 30 days. Select the works you want, choose a project, and click **添加到项目** (Add to project) to fetch them.
 
+By default, each subscription follows the whole journal without contacting OpenAlex. Choose **按分类追踪** when adding a journal or open **⋯ → 设置追踪分类** to change an existing subscription. Search [fields, subfields and topics](https://help.openalex.org/data/topics/) in Chinese or English. You can combine branches, select a parent to include all descendants, or uncheck individual children. **全选搜索结果** preserves selections outside the search. **清空选择** clears everything.
+
+With filtering enabled, LitRoot sends DOIs to OpenAlex in batches. No API key is needed. A paper appears once if any topic matches, with the matching paths in the details pane. Even with all fields selected, pending papers stay hidden and do not count as unread. The journal page shows the pending count for the last 30 days. Each refresh retries those papers. Changing the filter immediately updates the cached list and preserves read status.
+
 ## Supplementary files and export
 
 Select **抓取补充材料** (Fetch supplementary files) when adding papers, adding from Journal Radar, or refreshing. This option is off by default. For existing papers, use the library context menu, batch toolbar, or reader menu to fetch attachments separately. This leaves the Markdown and figures untouched. Batch requests skip papers without a DOI and show the number skipped.

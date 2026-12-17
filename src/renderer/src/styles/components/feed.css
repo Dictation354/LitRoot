@@ -30,6 +30,17 @@
     padding: var(--space-2) var(--space-4) var(--space-2) var(--space-6);
     border-bottom: 1px solid var(--rule-strong);
   }
+  .feed-heading { min-width: 0; max-width: min(100%, 560px); }
+  .feed-tracking {
+    display: flex;
+    gap: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+  }
+  .feed-tracking > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+  .feed-tracking > span:last-child { flex: none; }
+  .feed-matches p { margin: var(--space-1) 0; color: var(--ink-2); }
   .feed-identity { min-width: 0; flex: 0 1 auto; display: flex; align-items: baseline; gap: var(--space-3); }
   .feed-identity h1 {
     min-width: 0;
@@ -244,6 +255,42 @@
 
   /* ---- Add journal dialog ------------------------------------------------------------------ */
   .feed-add-modal { width: min(560px, 95vw); }
+  .feed-categories {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: grid;
+    gap: var(--space-2);
+    flex: none;
+  }
+  .feed-categories legend { margin-bottom: var(--space-2); padding: 0; }
+  .feed-categories label, .category-modes, .category-actions, .category-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .category-modes { gap: var(--space-5); flex-wrap: wrap; }
+  .category-actions { justify-content: space-between; }
+  .feed-categories label { cursor: pointer; }
+  .feed-categories label input { flex: none; margin: 0; }
+  .feed-categories small { color: var(--ink-3); font-size: var(--fs-sm); }
+  .category-tree {
+    height: clamp(160px, 31vh, 310px);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+    padding: var(--space-1);
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--surface);
+  }
+  .category-tree ul { margin: 0; padding: 0; list-style: none; }
+  .category-tree ul ul { padding-left: var(--space-5); }
+  .category-row { min-height: 32px; gap: 0; }
+  .category-row:hover { background: var(--hover); }
+  .category-row label { flex: 1; padding: var(--space-1) 0; }
+  .category-row label:only-child { padding-left: 28px; }
+  .category-row small { margin-left: var(--space-1); }
   .journal-results { display: flex; flex-direction: column; border-top: 1px solid var(--rule-strong); }
   .journal-results-count { padding: var(--space-2) 0; border-bottom: 1px solid var(--rule); color: var(--ink-3); font-size: var(--fs-sm); }
   .journal-result {

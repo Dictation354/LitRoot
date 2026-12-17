@@ -3,9 +3,11 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
+import { compactCategories, selectedLeaves } from '../shared/feed-categories.js'
 import { FEED_RETENTION_DAYS } from '../shared/contracts.js'
 import type {
   AddFeedRequest,
+  SetFeedCategoriesRequest,
   FeedItem,
   FeedItemsRequest,
   FeedItemsResult,
@@ -18,7 +20,7 @@ import type {
 
 const CROSSREF_ORIGIN = 'https://api.crossref.org'
 const CROSSREF_CONTACT = 'clancycthern@proton.me'
-const CROSSREF_USER_AGENT = `LitRoot/1.0 (https://github.com/Dictation354/LitRoot; mailto:${CROSSREF_CONTACT})`
+const FEED_USER_AGENT = `LitRoot/1.0 (https://github.com/Dictation354/LitRoot; mailto:${CROSSREF_CONTACT})`
 const MAX_BODY_BYTES = 5 * 1024 * 1024
 const REQUEST_TIMEOUT_MS = 15_000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -27,7 +29,36 @@ const TIMER_INTERVAL_MS = 60 * 60 * 1000
 const REQUEST_SPACING_MS = 350
 const MAX_IN_FLIGHT = 3
 const WORK_PAGE_SIZE = 100
-const DATABASE_VERSION = 4
+const DATABASE_VERSION = 5
+const OPENALEX_BATCH_SIZE = 50
+
+const openAlexId = z.string().transform((id) => id.split('/').at(-1)!)
+const openAlexWorks = z.object({
+  results: z.array(z.object({
+    doi: z.string().transform(normalizeDoi),
+    topics: z.array(z.object({
+      id: openAlexId.pipe(z.string().regex(/^T\d+$/)),
+      field: z.object({ id: openAlexId.pipe(z.string().regex(/^\d{2}$/)) }),
+      subfield: z.object({ id: openAlexId.pipe(z.string().regex(/^\d{4}$/)) })
+    })).nullish()
+  })).max(OPENALEX_BATCH_SIZE)
+})
+
+function encodeCategories(ids: string[] | null): string | null {
+  if (ids === null) return null
+  if (!ids.length) throw new Error('请至少选择一项分类。')
+  return JSON.stringify(compactCategories(selectedLeaves(ids)))
+}
+
+const subscriptionQuery = `
+  SELECT s.*, count(i.id) unread_count,
+    CASE WHEN s.category_ids IS NULL THEN 0 ELSE (
+      SELECT count(*) FROM items
+      WHERE subscription_id = s.id AND discovered_at >= ? AND topics IS NULL
+    ) END pending_count
+  FROM subscriptions s LEFT JOIN visible_items i
+    ON i.subscription_id = s.id AND i.read_at IS NULL AND i.discovered_at >= ?
+`
 
 const crossrefIssnSchema = z.string().regex(/^\d{4}-\d{3}[\dX]$/i)
   .transform((value) => value.toUpperCase())
@@ -195,13 +226,13 @@ function candidate(journal: CrossrefJournal, preferredIssn?: string): JournalCan
   }
 }
 
-async function readJson(response: Response): Promise<unknown> {
+async function readJson(response: Response, source = 'Crossref'): Promise<unknown> {
   const declaredLength = Number(response.headers.get('content-length') ?? 0)
   if (declaredLength > MAX_BODY_BYTES) {
     await response.body?.cancel()
-    throw new Error('Crossref 响应超过 5 MiB 限制。')
+    throw new Error(`${source} 响应超过 5 MiB 限制。`)
   }
-  if (!response.body) throw new Error('Crossref 响应没有内容。')
+  if (!response.body) throw new Error(`${source} 响应没有内容。`)
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let body = ''
@@ -212,7 +243,7 @@ async function readJson(response: Response): Promise<unknown> {
     size += value.byteLength
     if (size > MAX_BODY_BYTES) {
       await reader.cancel()
-      throw new Error('Crossref 响应超过 5 MiB 限制。')
+      throw new Error(`${source} 响应超过 5 MiB 限制。`)
     }
     body += decoder.decode(value, { stream: true })
   }
@@ -220,8 +251,40 @@ async function readJson(response: Response): Promise<unknown> {
   try {
     return JSON.parse(body) as unknown
   } catch {
-    throw new Error('Crossref 返回了无法识别的数据。')
+    throw new Error(`${source} 返回了无法识别的数据。`)
   }
+}
+
+async function fetchTopics(dois: string[], signal: AbortSignal): Promise<Map<string, string>> {
+  const topics = new Map<string, string>()
+  for (let start = 0; start < dois.length; start += OPENALEX_BATCH_SIZE) {
+    const batch = dois.slice(start, start + OPENALEX_BATCH_SIZE)
+    const url = new URL('https://api.openalex.org/works')
+    url.searchParams.set('filter', `doi:${batch.join('|')}`)
+    url.searchParams.set('select', 'doi,topics')
+    url.searchParams.set('per_page', String(OPENALEX_BATCH_SIZE))
+    try {
+      const response = await fetch(url, {
+        redirect: 'error',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+        headers: { accept: 'application/json', 'user-agent': FEED_USER_AGENT }
+      })
+      if (!response.ok) {
+        await response.body?.cancel()
+        if (response.status === 429) break
+        continue
+      }
+      const { results } = openAlexWorks.parse(await readJson(response, 'OpenAlex'))
+      for (const work of results) {
+        if (!batch.includes(work.doi) || !work.topics?.length) continue
+        topics.set(work.doi, JSON.stringify(work.topics.map(({ field, subfield, id }) => [field.id, subfield.id, id])))
+      }
+    } catch {
+      // Leave missing records pending for the next refresh, retaining successful batches.
+      signal.throwIfAborted()
+    }
+  }
+  return topics
 }
 
 function retryAfterMs(header: string | null): number {
@@ -303,7 +366,7 @@ async function requestCrossref(
     const response = await fetch(url, {
       redirect: 'error',
       signal,
-      headers: { accept: 'application/json', 'user-agent': CROSSREF_USER_AGENT }
+      headers: { accept: 'application/json', 'user-agent': FEED_USER_AGENT }
     })
     if (response.status === 404 && notFoundIsNull) {
       await response.body?.cancel()
@@ -333,6 +396,7 @@ function refreshCancelled(): Error {
 export class FeedService {
   private readonly database: DatabaseSync
   private readonly active = new Map<string, AbortController>()
+  private readonly classifying = new Map<string, AbortController>()
   private readonly additions = new Map<string, AbortController>()
   private readonly crossref = new CrossrefQueue()
   private readonly shutdown = new AbortController()
@@ -378,7 +442,7 @@ export class FeedService {
         CREATE INDEX idx_feed_items_order ON items(discovered_at DESC);
         CREATE INDEX idx_feed_items_unread ON items(subscription_id, read_at);
       `)
-    } else {
+    } else if (version === 3) {
       this.database.exec(`
         ALTER TABLE subscriptions ADD COLUMN backfill_from_at TEXT;
         ALTER TABLE subscriptions ADD COLUMN index_checkpoint_at TEXT;
@@ -390,7 +454,24 @@ export class FeedService {
       `)
       this.database.prepare('UPDATE subscriptions SET backfill_from_at = ?').run(cutoff())
     }
-    this.database.exec(`PRAGMA user_version = ${DATABASE_VERSION}`)
+    // NULL means whole-journal tracking. An empty match array excludes the item.
+    this.database.exec(`
+      ALTER TABLE subscriptions ADD COLUMN category_ids TEXT;
+      ALTER TABLE items ADD COLUMN topics TEXT;
+      CREATE VIEW visible_items AS
+        SELECT * FROM (
+          SELECT i.*, s.title source_title,
+            CASE WHEN s.category_ids IS NOT NULL THEN (
+              SELECT json_group_array(json(t.value)) FROM json_each(i.topics) t
+              WHERE EXISTS (
+                SELECT 1 FROM json_each(s.category_ids) c
+                WHERE c.value IN (t.value ->> 0, t.value ->> 1, t.value ->> 2)
+              )
+            ) END matched_topics
+          FROM items i JOIN subscriptions s ON s.id = i.subscription_id
+        ) WHERE matched_topics IS NOT '[]';
+      PRAGMA user_version = ${DATABASE_VERSION};
+    `)
   }
 
   start(): void {
@@ -400,12 +481,9 @@ export class FeedService {
   }
 
   list(): FeedSubscription[] {
-    return (this.database.prepare(`
-      SELECT s.*, count(i.id) unread_count
-      FROM subscriptions s LEFT JOIN items i
-        ON i.subscription_id = s.id AND i.read_at IS NULL AND i.discovered_at >= ?
-      GROUP BY s.id ORDER BY lower(s.title), s.id
-    `).all(cutoff()) as Row[]).map((row) => this.subscription(row))
+    const oldest = cutoff()
+    return (this.database.prepare(`${subscriptionQuery} GROUP BY s.id ORDER BY lower(s.title), s.id`)
+      .all(oldest, oldest) as Row[]).map((row) => this.subscription(row))
   }
 
   async searchJournals(request: JournalSearchRequest): Promise<JournalSearchResult> {
@@ -433,6 +511,7 @@ export class FeedService {
   }
 
   async add(request: AddFeedRequest): Promise<FeedSubscription> {
+    const categoryIds = encodeCategories(request.categoryIds ?? null)
     const issn = normalizeIssn(request.issn)
     if (!issn) throw new Error('请输入有效的 ISSN。')
     this.shutdown.signal.throwIfAborted()
@@ -447,16 +526,18 @@ export class FeedService {
       const upperBound = now()
       const backfillFrom = cutoff(FEED_RETENTION_DAYS, Date.parse(upperBound))
       const works = await this.fetchWorks(journal.issns, { createdFrom: backfillFrom, until: upperBound }, abort.signal)
+      const topics = categoryIds ? await fetchTopics([...works.keys()], abort.signal) : null
       abort.signal.throwIfAborted()
       const id = `feed_${hash(journal.issn).slice(0, 24)}`
       this.transaction(() => {
         this.assertNewJournal(journal.issns)
         this.database.prepare(`
-          INSERT INTO subscriptions (id, issn, issns_json, title, publisher, backfill_from_at)
-          VALUES (?, ?, ?, ?, ?, ?)
+          INSERT INTO subscriptions (id, issn, issns_json, title, publisher, backfill_from_at, category_ids)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
         `).run(id, journal.issn, JSON.stringify(journal.issns), request.title?.trim() || journal.displayName,
-          journal.publisher ?? '', backfillFrom)
+          journal.publisher ?? '', backfillFrom, categoryIds)
         this.saveRefresh(id, works, upperBound)
+        if (topics) this.saveTopics(id, topics)
       })
       this.emitChanged()
       return this.getSubscription(id)
@@ -478,7 +559,50 @@ export class FeedService {
     if (issns.some((issn) => subscribed.has(issn))) throw new Error('该期刊已经添加。')
   }
 
+  setCategories({ subscriptionId, categoryIds }: SetFeedCategoriesRequest): void {
+    const encoded = encodeCategories(categoryIds)
+    const result = this.database.prepare('UPDATE subscriptions SET category_ids = ? WHERE id = ?')
+      .run(encoded, subscriptionId)
+    if (!result.changes) throw new Error('期刊不存在。')
+    this.emitChanged()
+    if (!encoded) {
+      this.classifying.get(subscriptionId)?.abort()
+      this.classifying.delete(subscriptionId)
+    } else if (!this.classifying.has(subscriptionId)) {
+      // The settings dialog can close as soon as the local filter is committed.
+      void this.classifyPending(subscriptionId).catch(() => undefined)
+    }
+  }
+
+  private saveTopics(id: string, topics: Map<string, string>): void {
+    const update = this.database.prepare('UPDATE items SET topics = ? WHERE subscription_id = ? AND doi = ?')
+    for (const [doi, paths] of topics) update.run(paths, id, doi)
+  }
+
+  private async classifyPending(id: string): Promise<void> {
+    const rows = this.database.prepare(`
+      SELECT i.doi FROM items i JOIN subscriptions s ON s.id = i.subscription_id
+      WHERE s.id = ? AND s.category_ids IS NOT NULL AND i.topics IS NULL AND i.discovered_at >= ?
+    `).all(id, cutoff())
+    if (!rows.length) return
+    this.classifying.get(id)?.abort()
+    const abort = new AbortController()
+    this.classifying.set(id, abort)
+    try {
+      const topics = await fetchTopics(rows.map((row) => stringValue(row.doi)), abort.signal)
+      if (!abort.signal.aborted && topics.size) {
+        this.transaction(() => this.saveTopics(id, topics))
+        this.emitChanged()
+      }
+    } catch (error) {
+      if (!abort.signal.aborted) throw error
+    } finally {
+      if (this.classifying.get(id) === abort) this.classifying.delete(id)
+    }
+  }
+
   remove(subscriptionId: string): void {
+    this.classifying.get(subscriptionId)?.abort()
     this.active.get(subscriptionId)?.abort(refreshCancelled())
     this.database.prepare('DELETE FROM subscriptions WHERE id = ?').run(subscriptionId)
     this.emitChanged()
@@ -492,6 +616,21 @@ export class FeedService {
     const abort = new AbortController()
     this.active.set(subscriptionId, abort)
     try {
+      try {
+        await this.syncCrossref(subscriptionId, row, abort.signal)
+      } finally {
+        if (!abort.signal.aborted) await this.classifyPending(subscriptionId)
+      }
+      abort.signal.throwIfAborted()
+      return this.getSubscription(subscriptionId)
+    } finally {
+      this.active.delete(subscriptionId)
+      this.finishCloseIfIdle()
+    }
+  }
+
+  private async syncCrossref(subscriptionId: string, row: Row, signal: AbortSignal): Promise<void> {
+    try {
       const checkpoint = stringValue(row.index_checkpoint_at)
       const upperBound = now()
       const oldest = cutoff(FEED_RETENTION_DAYS, Date.parse(upperBound))
@@ -500,22 +639,18 @@ export class FeedService {
       const window = checkpoint
         ? { createdFrom: oldest, indexFrom: from, until: upperBound }
         : { createdFrom: from, until: upperBound }
-      const works = await this.fetchWorks(this.subscriptionIssns(row), window, abort.signal)
-      abort.signal.throwIfAborted()
+      const works = await this.fetchWorks(this.subscriptionIssns(row), window, signal)
+      signal.throwIfAborted()
       this.transaction(() => this.saveRefresh(subscriptionId, works, upperBound))
       this.emitChanged()
-      return this.getSubscription(subscriptionId)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      if (!abort.signal.aborted) {
+      if (!signal.aborted) {
         this.database.prepare('UPDATE subscriptions SET last_checked_at = ?, error = ? WHERE id = ?')
           .run(now(), message.slice(0, 1_000), subscriptionId)
         this.emitChanged()
       }
       throw new Error(message)
-    } finally {
-      this.active.delete(subscriptionId)
-      this.finishCloseIfIdle()
     }
   }
 
@@ -527,9 +662,9 @@ export class FeedService {
       values.push(request.subscriptionId)
     }
     const where = `WHERE ${clauses.join(' AND ')}`
-    const total = numberValue((this.database.prepare(`SELECT count(*) total FROM items i ${where}`).get(...values) as Row).total)
+    const total = numberValue((this.database.prepare(`SELECT count(*) total FROM visible_items i ${where}`).get(...values) as Row).total)
     const rows = this.database.prepare(`
-      SELECT i.*, s.title source_title FROM items i JOIN subscriptions s ON s.id = i.subscription_id
+      SELECT i.* FROM visible_items i
       ${where} ORDER BY i.discovered_at DESC, i.doi LIMIT ? OFFSET ?
     `).all(...values, request.limit ?? 50, request.offset ?? 0) as Row[]
     return { items: rows.map((row) => this.item(row)), total }
@@ -541,12 +676,12 @@ export class FeedService {
       const placeholders = request.itemIds.map(() => '?').join(', ')
       this.database.prepare(`UPDATE items SET read_at = ? WHERE id IN (${placeholders})`).run(value, ...request.itemIds)
     } else if (request.allUnread) {
-      if (request.subscriptionId) {
-        this.database.prepare('UPDATE items SET read_at = ? WHERE subscription_id = ? AND read_at IS NULL')
-          .run(value, request.subscriptionId)
-      } else {
-        this.database.prepare('UPDATE items SET read_at = ? WHERE read_at IS NULL').run(value)
-      }
+      this.database.prepare(`
+        UPDATE items SET read_at = ? WHERE id IN (
+          SELECT id FROM visible_items WHERE read_at IS NULL AND discovered_at >= ?
+            AND (? IS NULL OR subscription_id = ?)
+        )
+      `).run(value, cutoff(), request.subscriptionId ?? null, request.subscriptionId ?? null)
     }
     this.emitChanged()
   }
@@ -557,6 +692,7 @@ export class FeedService {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     this.shutdown.abort(refreshCancelled())
+    for (const abort of this.classifying.values()) abort.abort()
     for (const abort of this.active.values()) abort.abort(refreshCancelled())
     for (const requestId of this.additions.keys()) this.cancelAdd(requestId)
     this.finishCloseIfIdle()
@@ -707,12 +843,9 @@ export class FeedService {
   }
 
   private getSubscription(id: string): FeedSubscription {
-    const row = this.database.prepare(`
-      SELECT s.*, count(i.id) unread_count
-      FROM subscriptions s LEFT JOIN items i
-        ON i.subscription_id = s.id AND i.read_at IS NULL AND i.discovered_at >= ?
-      WHERE s.id = ? GROUP BY s.id
-    `).get(cutoff(), id) as Row | undefined
+    const oldest = cutoff()
+    const row = this.database.prepare(`${subscriptionQuery} WHERE s.id = ? GROUP BY s.id`)
+      .get(oldest, oldest, id) as Row | undefined
     if (!row) throw new Error('期刊不存在。')
     return this.subscription(row)
   }
@@ -723,6 +856,8 @@ export class FeedService {
       issn: stringValue(row.issn),
       issns: this.subscriptionIssns(row),
       title: stringValue(row.title),
+      categoryIds: row.category_ids ? JSON.parse(stringValue(row.category_ids)) : null,
+      pendingCount: numberValue(row.pending_count),
       unreadCount: numberValue(row.unread_count),
       lastCheckedAt: stringValue(row.last_checked_at) || null,
       lastSuccessfulAt: stringValue(row.last_successful_at) || null,
@@ -737,6 +872,7 @@ export class FeedService {
       id: stringValue(row.id),
       subscriptionId: stringValue(row.subscription_id),
       sourceTitle: stringValue(row.source_title),
+      matchedTopics: row.matched_topics ? JSON.parse(stringValue(row.matched_topics)) : [],
       title: stringValue(row.title),
       authors,
       summary: stringValue(row.summary),

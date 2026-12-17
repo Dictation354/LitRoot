@@ -14,6 +14,7 @@ import {
   type BridgeResult,
   createFetchRunRequestSchema,
   addFeedRequestSchema,
+  setFeedCategoriesSchema,
   feedAddRequestIdSchema,
   feedItemsRequestSchema,
   IPC,
@@ -242,6 +243,8 @@ export function registerIpc(
     controller.searchJournals(journalSearchRequestSchema.parse(value))))
   ipcMain.handle(IPC.feedsAdd, trusted((_event, value) =>
     controller.addFeed(addFeedRequestSchema.parse(value))))
+  ipcMain.handle(IPC.feedsSetCategories, trusted((_event, value) =>
+    controller.setFeedCategories(setFeedCategoriesSchema.parse(value))))
   ipcMain.handle(IPC.feedsCancelAdd, trusted((_event, value) =>
     controller.cancelAddFeed(feedAddRequestIdSchema.parse(value))))
   ipcMain.handle(IPC.feedsRemove, trusted((_event, subscriptionId) =>

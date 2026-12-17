@@ -2,7 +2,7 @@ import type { FeedSubscription, ProjectSummary } from '../../shared/contracts'
 import { MenuItem, type MenuPosition, MenuSeparator, PopupMenu } from './ui/Menu'
 
 export const PROJECT_MENU_SIZE = { width: 156, height: 86 }
-export const FEED_MENU_SIZE = { width: 168, height: 128 }
+export const FEED_MENU_SIZE = { width: 168, height: 164 }
 
 export function ProjectMenu({
   project,
@@ -36,6 +36,7 @@ export function FeedMenu({
   position,
   onClose,
   onRefresh,
+  onSetCategories,
   onMarkAllRead,
   onRemove
 }: {
@@ -43,6 +44,7 @@ export function FeedMenu({
   position: MenuPosition
   onClose(): void
   onRefresh(feed: FeedSubscription): void
+  onSetCategories(feed: FeedSubscription): void
   onMarkAllRead(feed: FeedSubscription): void
   onRemove(feed: FeedSubscription): void
 }) {
@@ -55,6 +57,7 @@ export function FeedMenu({
       onClose={onClose}
     >
       <MenuItem icon="refresh" onClick={() => { onClose(); onRefresh(feed) }}>立即刷新</MenuItem>
+      <MenuItem icon="settings" onClick={() => { onClose(); onSetCategories(feed) }}>设置追踪分类</MenuItem>
       <MenuItem icon="check" onClick={() => { onClose(); onMarkAllRead(feed) }}>全部标为已读</MenuItem>
       <MenuSeparator />
       <MenuItem icon="unlink" danger onClick={() => { onClose(); onRemove(feed) }}>移除期刊</MenuItem>

@@ -2,6 +2,16 @@
 
 [中文](CHANGELOG_CN.md)
 
+## [1.5.1](https://github.com/Dictation354/LitRoot/releases/tag/v1.5.1) — 2026-12-17
+
+### Added
+
+- Journal Radar can now follow OpenAlex fields, subfields and topics. Search in English or Chinese and combine categories across fields when adding a journal. For existing subscriptions, open **⋯ → 设置追踪分类**.
+- Each journal shows its tracking scope and pending count. Paper details show matching categories. Changing the scope immediately updates the list and preserves read status.
+- Whole-journal tracking remains the default and makes no OpenAlex requests. Filtering looks up DOIs in batches without requiring an API key. Even with all categories selected, pending papers stay hidden and excluded from unread counts. Each refresh retries them.
+
+[Full changes](https://github.com/Dictation354/LitRoot/compare/v1.5.0...v1.5.1)
+
 ## [1.5.0](https://github.com/Dictation354/LitRoot/releases/tag/v1.5.0) — 2026-12-13
 
 ### Added

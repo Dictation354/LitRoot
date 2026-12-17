@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md)
 
+## [1.5.1](https://github.com/Dictation354/LitRoot/releases/tag/v1.5.1) — 2026-12-17
+
+### 新增
+
+- 期刊雷达支持按 OpenAlex 学科、子学科和研究主题追踪文献。添加期刊时可用中英文搜索并跨学科多选，已有订阅可从「⋯」→「设置追踪分类」调整范围。
+- 单刊页面显示追踪范围和待分类数量，文献详情列出匹配的分类。切换范围后立即更新列表，保留已读状态。
+- 默认追踪整刊，不查询 OpenAlex。开启分类后，LitRoot 会按 DOI 批量查询，无需配置密钥。即使全选，待分类文献也暂时隐藏，不计入未读，刷新时会自动补查。
+
+[完整变更](https://github.com/Dictation354/LitRoot/compare/v1.5.0...v1.5.1)
+
 ## [1.5.0](https://github.com/Dictation354/LitRoot/releases/tag/v1.5.0) — 2026-12-13
 
 ### 新增

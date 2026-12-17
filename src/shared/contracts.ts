@@ -458,11 +458,21 @@ const issnSchema = z.string().regex(/^\d{4}-\d{3}[\dX]$/)
 export const FEED_RETENTION_DAYS = 30
 export const FEED_DAY_RANGES = [1, 3, 7, 14, FEED_RETENTION_DAYS] as const
 
+const feedCategoriesSchema = z.array(z.string().regex(/^(?:\d{2}|\d{4}|T\d+)$/)).min(1).max(4794).nullable()
+
+export const setFeedCategoriesSchema = z.object({
+  subscriptionId: z.string().regex(/^feed_[a-f0-9]{24}$/),
+  categoryIds: feedCategoriesSchema
+})
+export type SetFeedCategoriesRequest = z.infer<typeof setFeedCategoriesSchema>
+
 export const feedSubscriptionSchema = z.object({
   id: z.string(),
   issn: z.string(),
   issns: z.array(issnSchema),
   title: z.string(),
+  categoryIds: feedCategoriesSchema,
+  pendingCount: z.number().int().nonnegative(),
   unreadCount: z.number().int().nonnegative(),
   lastCheckedAt: z.string().nullable(),
   lastSuccessfulAt: z.string().nullable(),
@@ -474,6 +484,7 @@ export const feedItemSchema = z.object({
   id: z.string(),
   subscriptionId: z.string(),
   sourceTitle: z.string(),
+  matchedTopics: z.array(z.tuple([z.string(), z.string(), z.string()])),
   title: z.string(),
   authors: z.array(z.string()),
   summary: z.string(),
@@ -503,6 +514,7 @@ export const feedAddRequestIdSchema = z.uuid()
 
 export const addFeedRequestSchema = z.object({
   requestId: feedAddRequestIdSchema,
+  categoryIds: feedCategoriesSchema.optional(),
   issn: z.string().trim().regex(/^\d{4}-?\d{3}[\dXx]$/),
   title: z.string().trim().max(200).optional()
 })
@@ -632,6 +644,7 @@ export interface LitRootBridge {
   feeds: {
     list(): Promise<FeedSubscription[]>
     searchJournals(request: JournalSearchRequest): Promise<JournalSearchResult>
+    setCategories(request: SetFeedCategoriesRequest): Promise<void>
     add(request: AddFeedRequest): Promise<FeedSubscription>
     cancelAdd(requestId: string): Promise<boolean>
     remove(subscriptionId: string): Promise<void>
@@ -701,6 +714,7 @@ export const IPC = {
   feedsList: 'litroot:feeds:list',
   feedsSearchJournals: 'litroot:feeds:search-journals',
   feedsAdd: 'litroot:feeds:add',
+  feedsSetCategories: 'litroot:feeds:set-categories',
   feedsCancelAdd: 'litroot:feeds:cancel-add',
   feedsRemove: 'litroot:feeds:remove',
   feedsRefresh: 'litroot:feeds:refresh',
