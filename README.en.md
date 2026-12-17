@@ -36,6 +36,8 @@ To follow a journal, add it by name or ISSN under **期刊雷达** (Journal Rada
 
 By default, each subscription follows the whole journal without contacting OpenAlex. Choose **按分类追踪** when adding a journal or open **⋯ → 设置追踪分类** to change an existing subscription. Search [fields, subfields and topics](https://help.openalex.org/data/topics/) in Chinese or English. You can combine branches, select a parent to include all descendants, or uncheck individual children. **全选搜索结果** preserves selections outside the search. **清空选择** clears everything.
 
+Click **保存为方案** to save one category preset locally. Choose **按分类追踪 → 载入方案** to reuse it when adding a journal or editing a subscription. In **设置追踪分类**, expand **选择应用期刊** and check the journals you want to update. Only the checked journals change when you apply the selection. Each journal keeps its own filter, even if you overwrite the preset with **覆盖方案**.
+
 With filtering enabled, LitRoot sends DOIs to OpenAlex in batches. No API key is needed. A paper appears once if any topic matches, with the matching paths in the details pane. Even with all fields selected, pending papers stay hidden and do not count as unread. The journal page shows the pending count for the last 30 days. Each refresh retries those papers. Changing the filter immediately updates the cached list and preserves read status.
 
 ## Supplementary files and export

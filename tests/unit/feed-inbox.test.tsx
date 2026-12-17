@@ -577,7 +577,7 @@ describe('Journal tracking categories', () => {
     expect([...categories.values()].every(({ name, english }) => /[一-鿿]/.test(name) && english)).toBe(true)
     const setCategories = vi.fn(async () => undefined)
     window.litroot = transportFor({ feeds: { setCategories } } as unknown as LitRootBridge)
-    await act(async () => root.render(<FeedCategoriesDialog feed={subscription} onClose={vi.fn()} />))
+    await act(async () => root.render(<FeedCategoriesDialog feed={subscription} feeds={[subscription]} onClose={vi.fn()} />))
     expect(check('不分类').checked).toBe(true)
     await click(check('按分类'))
     expect(button('保存').disabled).toBe(true)
@@ -595,14 +595,14 @@ describe('Journal tracking categories', () => {
     await click(check('生态学'))
     expect(check('全选').checked).toBe(true)
     await click(button('保存'))
-    expect(setCategories).toHaveBeenCalledWith({ subscriptionId: subscription.id, categoryIds: fields.map(({ id }) => id) })
+    expect(setCategories).toHaveBeenCalledWith({ subscriptionIds: [subscription.id], categoryIds: fields.map(({ id }) => id) })
   })
 
   it('selects just the bilingual search results while preserving choices in other fields', async () => {
     const setCategories = vi.fn(async () => undefined)
     window.litroot = transportFor({ feeds: { setCategories } } as unknown as LitRootBridge)
     const feed = { ...subscription, categoryIds: ['27'] }
-    await act(async () => root.render(<FeedCategoriesDialog feed={feed} onClose={vi.fn()} />))
+    await act(async () => root.render(<FeedCategoriesDialog feed={feed} feeds={[feed]} onClose={vi.fn()} />))
     const input = container.querySelector<HTMLInputElement>('input[type="search"]')!
     await enter(input, 'rEmOtE sEnSing')
     expect(container.querySelectorAll('.category-row').length).toBeGreaterThan(1)
@@ -615,8 +615,50 @@ describe('Journal tracking categories', () => {
     expect(check('环境科学').indeterminate).toBe(true)
     await click(button('保存'))
     expect(setCategories).toHaveBeenCalledWith({
-      subscriptionId: feed.id, categoryIds: ['T11164', 'T11061', 'T11312', '27', 'T13890']
+      subscriptionIds: [feed.id], categoryIds: ['T11164', 'T11061', 'T11312', '27', 'T13890']
     })
+  })
+
+  it('saves a reusable selection separately and applies it only to checked journals', async () => {
+    const setCategories = vi.fn(async () => undefined)
+    window.litroot = transportFor({ feeds: { setCategories } } as unknown as LitRootBridge)
+    const source = { ...subscription, categoryIds: ['17', '2303'] }
+    const second = { ...subscription, id: 'feed_bbbbbbbbbbbbbbbbbbbbbbbb', title: 'Second Journal' }
+    const third = { ...subscription, id: 'feed_cccccccccccccccccccccccc', title: 'Third Journal' }
+    const feeds = [source, second, third]
+    await act(async () => root.render(<FeedCategoriesDialog feed={source} feeds={feeds} onClose={vi.fn()} />))
+    await click(button('保存为方案'))
+    await act(async () => root.render(null))
+
+    await act(async () => root.render(<FeedCategoriesDialog feed={second} feeds={feeds} onClose={vi.fn()} />))
+    await click(check('按分类'))
+    expect(button('覆盖方案').disabled).toBe(true)
+    await click(button('载入方案'))
+    await click(container.querySelector('summary')!)
+    expect(check(source.title).checked).toBe(false)
+    expect(check(second.title).checked).toBe(true)
+    await click(check(second.title))
+    expect(button('保存').disabled).toBe(true)
+    await click(check(second.title))
+    await click(check(third.title))
+    expect(check('计算机科学').checked).toBe(true)
+    expect(check('环境科学').indeterminate).toBe(true)
+    expect(setCategories).not.toHaveBeenCalled()
+    await click(button('应用到 2 本期刊'))
+    expect(setCategories).toHaveBeenCalledExactlyOnceWith({
+      subscriptionIds: [second.id, third.id], categoryIds: source.categoryIds
+    })
+
+    await act(async () => root.render(<AddFeedDialog open onClose={vi.fn()} onAdded={vi.fn()} />))
+    await click(check('按分类'))
+    await click(button('载入方案'))
+    expect(check('计算机科学').checked).toBe(true)
+    await click(check('医学'))
+    await click(button('覆盖方案'))
+    await click(button('清空选择'))
+    await click(button('载入方案'))
+    expect(check('医学').checked).toBe(true)
+    expect(setCategories).toHaveBeenCalledTimes(1)
   })
 
   it('disables adding a journal until a category is chosen and sends compact parent IDs', async () => {

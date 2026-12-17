@@ -6,16 +6,20 @@ import { Button, IconButton } from './ui/Button'
 import { useModalDialog } from './workspace-hooks'
 
 const SEARCH_PAGE = 60
+const PRESET_KEY = 'litroot.feed-category-preset'
 
 export function categoryName(id: string): string {
   return categories.get(id)?.name ?? id
 }
 
-export function CategorySummary({ feed }: { feed: FeedSubscription }) {
-  const ids = feed.categoryIds
-  if (!ids) return <span className="feed-tracking">追踪整刊</span>
+function categoryNames(ids: string[]) {
   const all = ids.length === fields.length && fields.every((field) => ids.includes(field.id))
-  const names = all ? '全部分类' : ids.map(categoryName).join('、')
+  return all ? '全部分类' : ids.map(categoryName).join('、')
+}
+
+export function CategorySummary({ feed }: { feed: FeedSubscription }) {
+  if (!feed.categoryIds) return <span className="feed-tracking">追踪整刊</span>
+  const names = categoryNames(feed.categoryIds)
   return (
     <div className="feed-tracking">
       <span title={names}>追踪分类 · {names}</span>
@@ -32,6 +36,9 @@ export function FeedCategories({ value, onChange, disabled }: {
   const [expanded, setExpanded] = useState(new Set<string>())
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(SEARCH_PAGE)
+  const [preset, setPreset] = useState<string[] | null>(() => JSON.parse(localStorage.getItem(PRESET_KEY) ?? 'null'))
+  const presetNames = preset && categoryNames(preset)
+  const matchesPreset = preset !== null && preset.length === value?.length && preset.every((id, i) => id === value[i])
   const search = query.trim().toLowerCase()
   const results = useMemo(() => search ? [...categories.values()].filter((node) =>
     node.name.includes(search) || node.english.toLowerCase().includes(search)
@@ -89,6 +96,20 @@ export function FeedCategories({ value, onChange, disabled }: {
       </div>
       {value && (
         <>
+          <div className="category-preset">
+            <small role="status" title={presetNames ?? undefined}>
+              {presetNames ? `已保存方案 · ${presetNames}` : '保存当前选择，供其他期刊复用'}
+            </small>
+            {preset && <Button size="sm" disabled={matchesPreset} onClick={() => {
+              setQuery('')
+              setLimit(SEARCH_PAGE)
+              onChange(preset)
+            }}>载入方案</Button>}
+            <Button size="sm" disabled={!value.length || matchesPreset} onClick={() => {
+              localStorage.setItem(PRESET_KEY, JSON.stringify(value))
+              setPreset(value)
+            }}>{preset ? '覆盖方案' : '保存为方案'}</Button>
+          </div>
           <input type="search" placeholder="搜索学科、子学科或研究主题（中英文）" aria-label="搜索分类"
             value={query} onChange={(event) => { setQuery(event.target.value); setLimit(SEARCH_PAGE) }} />
           <div className="category-actions">
@@ -107,15 +128,21 @@ export function FeedCategories({ value, onChange, disabled }: {
   )
 }
 
-export function FeedCategoriesDialog({ feed, onClose }: { feed: FeedSubscription; onClose(): void }) {
+export function FeedCategoriesDialog({ feed, feeds, onClose }: {
+  feed: FeedSubscription
+  feeds: FeedSubscription[]
+  onClose(): void
+}) {
   const [ids, setIds] = useState(feed.categoryIds)
+  const [targets, setTargets] = useState([feed.id])
+  const targetNames = feeds.filter((item) => targets.includes(item.id)).map((item) => item.title).join('、')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const ref = useModalDialog(true, () => { if (!saving) onClose() })
   async function save() {
     setSaving(true)
     try {
-      await bridge().feeds.setCategories({ subscriptionId: feed.id, categoryIds: ids })
+      await bridge().feeds.setCategories({ subscriptionIds: targets, categoryIds: ids })
       onClose()
     } catch (error) {
       setMessage(errorMessage(error))
@@ -129,13 +156,32 @@ export function FeedCategoriesDialog({ feed, onClose }: { feed: FeedSubscription
         <IconButton icon="x" label="关闭" disabled={saving} onClick={onClose} />
       </header>
       <div className="modal-body">
-        <strong>{feed.title}</strong>
-        <FeedCategories value={ids} onChange={setIds} disabled={saving} />
+        {ids && feeds.length > 1 ? (
+          <details className="category-targets">
+            <summary>选择应用期刊（{targets.length} 本）<strong title={targetNames}>{targetNames}</strong></summary>
+            <div role="group" aria-label="应用期刊">
+              {feeds.map((item) => (
+                <label key={item.id}>
+                  <input type="checkbox" disabled={saving} checked={targets.includes(item.id)}
+                    onChange={(event) => setTargets(event.target.checked
+                      ? [...targets, item.id] : targets.filter((id) => id !== item.id))} />
+                  {item.title} · {item.issn}
+                </label>
+              ))}
+            </div>
+          </details>
+        ) : <strong>{feed.title}</strong>}
+        <FeedCategories value={ids} disabled={saving} onChange={(next) => {
+          setIds(next)
+          if (!next) setTargets([feed.id])
+        }} />
         {message && <p className="status-error" role="alert">{message}</p>}
       </div>
       <footer className="modal-footer">
         <Button disabled={saving} onClick={onClose}>取消</Button>
-        <Button variant="primary" disabled={saving || ids?.length === 0} onClick={() => void save()}>{saving ? '保存中…' : '保存'}</Button>
+        <Button variant="primary" disabled={saving || !targets.length || ids?.length === 0} onClick={() => void save()}>
+          {saving ? '保存中…' : targets.length > 1 ? `应用到 ${targets.length} 本期刊` : '保存'}
+        </Button>
       </footer>
     </dialog>
   )

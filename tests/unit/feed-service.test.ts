@@ -9,7 +9,8 @@ import {
   addFeedRequestSchema,
   feedItemsRequestSchema,
   journalSearchRequestSchema,
-  markFeedReadRequestSchema
+  markFeedReadRequestSchema,
+  setFeedCategoriesSchema
 } from '../../src/shared/contracts.js'
 
 const temporaryDirectories: string[] = []
@@ -715,6 +716,33 @@ describe('OpenAlex tracking', () => {
     subfield: { id: 'https://openalex.org/subfields/3107' }
   }
 
+  it('commits selected journals together and keeps their filters independent', async () => {
+    const { service, databasePath } = await serviceAndPath()
+    const database = new DatabaseSync(databasePath)
+    const insert = database.prepare(`
+      INSERT INTO subscriptions (id, issn, issns_json, title) VALUES (?, ?, ?, ?)
+    `)
+    const first = 'feed_aaaaaaaaaaaaaaaaaaaaaaaa'
+    const second = 'feed_bbbbbbbbbbbbbbbbbbbbbbbb'
+    const third = 'feed_cccccccccccccccccccccccc'
+    insert.run(first, '2041-1723', '["2041-1723"]', 'A')
+    insert.run(second, '0034-4257', '["0034-4257"]', 'B')
+    insert.run(third, '1879-0704', '["1879-0704"]', 'C')
+    database.close()
+
+    const filters = () => service.list().map((feed) => feed.categoryIds)
+    expect(() => setFeedCategoriesSchema.parse({ subscriptionIds: [], categoryIds: ['23'] })).toThrow()
+    service.setCategories(setFeedCategoriesSchema.parse({ subscriptionIds: [first, third], categoryIds: ['23'] }))
+    expect(filters()).toEqual([['23'], null, ['23']])
+    service.setCategories({ subscriptionIds: [first], categoryIds: ['17'] })
+    expect(filters()).toEqual([['17'], null, ['23']])
+    expect(() => service.setCategories({
+      subscriptionIds: [first, 'feed_dddddddddddddddddddddddd'], categoryIds: ['27']
+    })).toThrow('期刊不存在')
+    expect(filters()).toEqual([['17'], null, ['23']])
+    await service.close()
+  })
+
   it('filters all views by any topic, preserving hidden unread items and saved choices across restarts', async () => {
     const { service, databasePath } = await serviceAndPath()
     const lookup = vi.fn(async () => Response.json({ results: [
@@ -740,13 +768,13 @@ describe('OpenAlex tracking', () => {
 
     const reopened = new FeedService(databasePath, vi.fn())
     expect(reopened.list()[0]).toMatchObject({ categoryIds, pendingCount: 2, unreadCount: 0 })
-    reopened.setCategories({ subscriptionId, categoryIds: ['23'] })
+    reopened.setCategories({ subscriptionIds: [subscriptionId], categoryIds: ['23'] })
     expect(reopened.items({}).items.map((item) => item.title)).toEqual(['Paper 1'])
     expect(reopened.items({}).items[0]?.readAt).toBeTruthy()
-    reopened.setCategories({ subscriptionId, categoryIds: ['31'] })
+    reopened.setCategories({ subscriptionIds: [subscriptionId], categoryIds: ['31'] })
     expect(reopened.list()[0]?.unreadCount).toBe(1)
     reopened.markRead({ allUnread: true, read: true })
-    reopened.setCategories({ subscriptionId, categoryIds: null })
+    reopened.setCategories({ subscriptionIds: [subscriptionId], categoryIds: null })
     expect(reopened.list()[0]).toMatchObject({ categoryIds: null, pendingCount: 0, unreadCount: 2 })
     expect(reopened.items({}).total).toBe(5)
     expect(reopened.items({}).items.every((item) => !item.matchedTopics.length)).toBe(true)
@@ -814,12 +842,12 @@ describe('OpenAlex tracking', () => {
     expect(upgraded.list()[0]).toMatchObject({ categoryIds: null, unreadCount: 1, pendingCount: 0 })
     expect(upgraded.items({}).total).toBe(2)
     const all = Array.from({ length: 26 }, (_, i) => String(11 + i))
-    upgraded.setCategories({ subscriptionId: id, categoryIds: all })
+    upgraded.setCategories({ subscriptionIds: [id], categoryIds: all })
     expect(upgraded.items({}).total).toBe(0)
     await vi.waitFor(() => expect(upgraded.items({}).total).toBe(1))
     expect(upgraded.list()[0]).toMatchObject({ categoryIds: all, unreadCount: 0, pendingCount: 1 })
     expect(upgraded.items({}).items[0]?.readAt).toBeTruthy()
-    upgraded.setCategories({ subscriptionId: id, categoryIds: null })
+    upgraded.setCategories({ subscriptionIds: [id], categoryIds: null })
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(upgraded.items({}).total).toBe(2)
     db.close()

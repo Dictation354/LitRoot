@@ -275,6 +275,36 @@
   .feed-categories label { cursor: pointer; }
   .feed-categories label input { flex: none; margin: 0; }
   .feed-categories small { color: var(--ink-3); font-size: var(--fs-sm); }
+  .category-preset, .category-targets label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .category-preset small {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .category-targets { flex: none; min-width: 0; }
+  .category-targets summary {
+    color: var(--accent-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .category-targets strong { margin-left: var(--space-2); color: var(--ink-1); }
+  .category-targets > div {
+    margin-top: var(--space-2);
+    max-height: 18vh;
+    overflow: auto;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+  }
+  .category-targets label { padding: var(--space-1) var(--space-2); cursor: pointer; }
+  .category-targets label:hover { background: var(--hover); }
+  .category-targets input { flex: none; }
   .category-tree {
     height: clamp(160px, 31vh, 310px);
     border: 1px solid var(--rule);

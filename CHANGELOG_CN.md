@@ -2,6 +2,19 @@
 
 [English](CHANGELOG.md)
 
+## [1.5.2](https://github.com/Dictation354/LitRoot/releases/tag/v1.5.2) — 2026-12-17
+
+### 新增
+
+- 期刊雷达可在本机保存一套分类方案。添加期刊或调整追踪范围时，选择「按分类追踪」→「载入方案」即可复用。
+- 在「设置追踪分类」中展开「选择应用期刊」，可将同一组分类一次应用到勾选的期刊。各刊的设置彼此独立，覆盖方案不会改变已应用的追踪范围。
+
+### 变更
+
+- 更新 Electron 至 45.8.1、Vite 至 8.4.4、jsdom 至 31.3.0、`@types/react` 至 19.3.4。
+
+[完整变更](https://github.com/Dictation354/LitRoot/compare/v1.5.1...v1.5.2)
+
 ## [1.5.1](https://github.com/Dictation354/LitRoot/releases/tag/v1.5.1) — 2026-12-17
 
 ### 新增

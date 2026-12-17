@@ -658,7 +658,7 @@ function WorkspaceApp() {
             selectProject(project.id)
           }}
         />
-        {trackingFeed && <FeedCategoriesDialog feed={trackingFeed} onClose={() => setTrackingFeed(null)} />}
+        {trackingFeed && <FeedCategoriesDialog feed={trackingFeed} feeds={feeds} onClose={() => setTrackingFeed(null)} />}
         <AddFeedDialog
           open={feedDialog}
           onClose={() => setFeedDialog(false)}

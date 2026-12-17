@@ -559,18 +559,23 @@ export class FeedService {
     if (issns.some((issn) => subscribed.has(issn))) throw new Error('该期刊已经添加。')
   }
 
-  setCategories({ subscriptionId, categoryIds }: SetFeedCategoriesRequest): void {
+  setCategories({ subscriptionIds, categoryIds }: SetFeedCategoriesRequest): void {
     const encoded = encodeCategories(categoryIds)
-    const result = this.database.prepare('UPDATE subscriptions SET category_ids = ? WHERE id = ?')
-      .run(encoded, subscriptionId)
-    if (!result.changes) throw new Error('期刊不存在。')
+    const update = this.database.prepare('UPDATE subscriptions SET category_ids = ? WHERE id = ?')
+    this.transaction(() => {
+      for (const id of subscriptionIds) {
+        if (!update.run(encoded, id).changes) throw new Error('期刊不存在。')
+      }
+    })
     this.emitChanged()
-    if (!encoded) {
-      this.classifying.get(subscriptionId)?.abort()
-      this.classifying.delete(subscriptionId)
-    } else if (!this.classifying.has(subscriptionId)) {
-      // The settings dialog can close as soon as the local filter is committed.
-      void this.classifyPending(subscriptionId).catch(() => undefined)
+    for (const id of subscriptionIds) {
+      if (!encoded) {
+        this.classifying.get(id)?.abort()
+        this.classifying.delete(id)
+      } else if (!this.classifying.has(id)) {
+        // The settings dialog can close as soon as the local filter is committed.
+        void this.classifyPending(id).catch(() => undefined)
+      }
     }
   }
 

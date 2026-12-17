@@ -2,6 +2,19 @@
 
 [中文](CHANGELOG_CN.md)
 
+## [1.5.2](https://github.com/Dictation354/LitRoot/releases/tag/v1.5.2) — 2026-12-17
+
+### Added
+
+- Journal Radar can save one category preset locally. Choose **按分类追踪 → 载入方案** to reuse it when adding a journal or editing a subscription.
+- Open **设置追踪分类 → 选择应用期刊** to apply the same categories to the journals you select. Each journal keeps its own filter, even when you overwrite the preset.
+
+### Changed
+
+- Updated Electron to 45.8.1, Vite to 8.4.4, jsdom to 31.3.0 and `@types/react` to 19.3.4.
+
+[Full changes](https://github.com/Dictation354/LitRoot/compare/v1.5.1...v1.5.2)
+
 ## [1.5.1](https://github.com/Dictation354/LitRoot/releases/tag/v1.5.1) — 2026-12-17
 
 ### Added

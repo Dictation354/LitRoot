@@ -461,7 +461,7 @@ export const FEED_DAY_RANGES = [1, 3, 7, 14, FEED_RETENTION_DAYS] as const
 const feedCategoriesSchema = z.array(z.string().regex(/^(?:\d{2}|\d{4}|T\d+)$/)).min(1).max(4794).nullable()
 
 export const setFeedCategoriesSchema = z.object({
-  subscriptionId: z.string().regex(/^feed_[a-f0-9]{24}$/),
+  subscriptionIds: z.array(z.string().regex(/^feed_[a-f0-9]{24}$/)).min(1),
   categoryIds: feedCategoriesSchema
 })
 export type SetFeedCategoriesRequest = z.infer<typeof setFeedCategoriesSchema>
