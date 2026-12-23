@@ -2,6 +2,15 @@
 
 [中文](CHANGELOG_CN.md)
 
+## [1.5.3](https://github.com/Dictation354/LitRoot/releases/tag/v1.5.3) — 2026-12-23
+
+### Changed
+
+- Updated Electron to 45.8.2, Vite to 8.4.5, `@vitejs/plugin-react` to 6.4.0 and TypeScript to 7.1.2.
+- Updated pnpm to 12.30.1 and revised the setup instructions. Removed the exceptions to pnpm’s minimum release age for dependencies.
+
+[Full changes](https://github.com/Dictation354/LitRoot/compare/v1.5.2...v1.5.3)
+
 ## [1.5.2](https://github.com/Dictation354/LitRoot/releases/tag/v1.5.2) — 2026-12-17
 
 ### Added

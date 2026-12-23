@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md)
 
+## [1.5.3](https://github.com/Dictation354/LitRoot/releases/tag/v1.5.3) — 2026-12-23
+
+### 变更
+
+- 更新 Electron 至 45.8.2、Vite 至 8.4.5、`@vitejs/plugin-react` 至 6.4.0、TypeScript 至 7.1.2。
+- 开发环境使用的 pnpm 更新至 12.30.1，同步更新安装说明，并移除部分依赖的最短发布时间限制豁免。
+
+[完整变更](https://github.com/Dictation354/LitRoot/compare/v1.5.2...v1.5.3)
+
 ## [1.5.2](https://github.com/Dictation354/LitRoot/releases/tag/v1.5.2) — 2026-12-17
 
 ### 新增

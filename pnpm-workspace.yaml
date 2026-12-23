@@ -10,9 +10,3 @@ overrides:
   'micromark-extension-math@3.1.0>@types/katex': '-'
 patchedDependencies:
   micromark-extension-math@3.1.0: patches/micromark-extension-math@3.1.0.patch
-minimumReleaseAgeExclude:
-  - '@electron/get@5.1.1'
-  - '@rolldown/binding-*@1.5.1'
-  - '@vitejs/plugin-react@6.3.1'
-  - electron@45.8.1
-  - rolldown@1.5.1
